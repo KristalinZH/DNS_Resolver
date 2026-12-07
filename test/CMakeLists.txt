@@ -1,0 +1,24 @@
+add_executable(dns_tests)
+
+target_link_libraries(
+    dns_tests
+    PRIVATE
+        dns_core
+        dns_runtime
+        Catch2::Catch2WithMain
+        dns_resolver::build_options
+        dns_resolver::cxx_version
+)
+
+target_sources(
+    dns_tests
+    PRIVATE
+        "dns_protocol/DNSNameTests.cpp"
+        "dns_protocol/DNSTypesTests.cpp"
+        "dns_protocol/DNSHeaderTests.cpp"
+        "dns_protocol/DNSQuestionTests.cpp"
+        "dns_protocol/DNSResourceRecordTests.cpp"
+        "dns_protocol/DNSMessageTests.cpp"
+)
+
+catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)
