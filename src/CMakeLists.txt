@@ -12,6 +12,7 @@ target_sources(
         "dns_codec/DNSQuestionCodec.cpp"
         "dns_codec/DNSResourceRecordCodec.cpp"
         "dns_codec/DNSMessageCodec.cpp"
+        "resolver/DNSRequestHandler.cpp"
 
 )
 
@@ -38,6 +39,8 @@ target_sources(
         "network/UDPSocket.cpp"
         "runtime/EpollSelector.cpp"
         "runtime/Reactor.cpp"
+        "runtime/ThreadPool.cpp"
+        "runtime/EventFD.cpp"
 
 )
 

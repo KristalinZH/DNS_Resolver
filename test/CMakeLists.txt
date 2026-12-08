@@ -27,6 +27,15 @@ target_sources(
         "network/UDPSocketTests.cpp"
         "runtime/EpollSelectorTests.cpp"
         "runtime/ReactorTests.cpp"
+        "resolver/DNSRequestHandlerTests.cpp"
+        "integration/DNSUDPIntegrationTests.cpp"
+        "runtime/WorkQueueTests.cpp"
+        "runtime/ThreadPoolTests.cpp"
+        "runtime/EventFDTests.cpp"
+        "runtime/CompletionQueueTests.cpp"
+        "integration/EventFDEpollIntegrationTests.cpp"
+        "integration/CompletionQueueEventFDIntegrationTests.cpp"
+        "integration/ReactorCompletionIntegrationTests.cpp"
 )
 
 catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)

@@ -1,5 +1,6 @@
 #include "runtime/Reactor.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <optional>
 #include <cstdint>
 #include <chrono>
 #include <poll.h>
@@ -7,6 +8,8 @@
 
 TEST_CASE("Reactor receives a UDP datagram and sends a response", "[runtime][reactor]")
 {
+    using namespace std::chrono_literals;
+
     runtime::Reactor reactor(
         "127.0.0.1",
         0,
@@ -31,21 +34,36 @@ TEST_CASE("Reactor receives a UDP datagram and sends a response", "[runtime][rea
 
     REQUIRE(client.send(request, reactor.local_endpoint()));
 
+    // Reactor receives the datagram and submits a worker task.
     const auto processed = reactor.run_once(1000);
 
     REQUIRE(processed == 1);
 
-    pollfd descriptor{};
-    descriptor.fd = client.native_handle();
-    descriptor.events = POLLIN;
+    // Keep driving the Reactor until the Worker publishes
+    // a completion and the response is sent.
+    const auto deadline =
+        std::chrono::steady_clock::now() + 1s;
 
-    REQUIRE(::poll(&descriptor, 1, 1000) == 1);
-
+    std::optional<std::vector<std::uint8_t>> response;
     network::UDPEndpoint sender{};
-    const auto response = client.receive(sender);
+
+    while (std::chrono::steady_clock::now() < deadline) {
+        (void)reactor.run_once(10);
+
+        response = client.receive(sender);
+
+        if (response.has_value()) {
+            break;
+        }
+    }
 
     REQUIRE(response.has_value());
     REQUIRE(*response == request);
+
+    const auto server_endpoint = reactor.local_endpoint();
+
+    REQUIRE(sender.address == server_endpoint.address);
+    REQUIRE(sender.port == server_endpoint.port);
 }
 
 TEST_CASE("Reactor handles a request without sending a response", "[runtime][reactor]")
