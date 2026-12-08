@@ -35,7 +35,9 @@ set_target_properties(dns_runtime PROPERTIES OUTPUT_NAME "dns_runtime")
 target_sources(
     dns_runtime
     PRIVATE
-    
+        "network/UDPSocket.cpp"
+        "runtime/EpollSelector.cpp"
+        "runtime/Reactor.cpp"
 
 )
 

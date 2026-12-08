@@ -24,6 +24,9 @@ target_sources(
         "dns_codec/DNSQuestionCodecTests.cpp"
         "dns_codec/DNSResourceRecordCodecTests.cpp"
         "dns_codec/DNSMessageCodecTests.cpp"
+        "network/UDPSocketTests.cpp"
+        "runtime/EpollSelectorTests.cpp"
+        "runtime/ReactorTests.cpp"
 )
 
 catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)
