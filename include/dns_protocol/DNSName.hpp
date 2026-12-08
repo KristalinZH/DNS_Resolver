@@ -23,6 +23,9 @@ public:
     std::size_t label_count() const noexcept;
 
     [[nodiscard]]
+    const std::vector<std::string>& get_labels() const noexcept;
+
+    [[nodiscard]]
     bool operator==(const DNSName& other) const noexcept;
 
 private:

@@ -126,6 +126,10 @@ std::size_t DNSName::label_count() const noexcept {
     return labels.size();
 }
 
+const std::vector<std::string>& DNSName::get_labels() const noexcept {
+    return labels;
+}
+
 bool DNSName::operator==(const DNSName& other) const noexcept {
     if (labels.size() != other.labels.size()) {
         return false;
