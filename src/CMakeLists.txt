@@ -7,6 +7,11 @@ target_sources(
     PRIVATE
         "dns_protocol/DNSName.cpp"
         "dns_protocol/DNSQuestion.cpp"
+        "dns_codec/DNSNameCodec.cpp"
+        "dns_codec/DNSHeaderCodec.cpp"
+        "dns_codec/DNSQuestionCodec.cpp"
+        "dns_codec/DNSResourceRecordCodec.cpp"
+        "dns_codec/DNSMessageCodec.cpp"
 
 )
 
@@ -30,7 +35,7 @@ set_target_properties(dns_runtime PROPERTIES OUTPUT_NAME "dns_runtime")
 target_sources(
     dns_runtime
     PRIVATE
-        
+    
 
 )
 

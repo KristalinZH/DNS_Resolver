@@ -19,6 +19,11 @@ target_sources(
         "dns_protocol/DNSQuestionTests.cpp"
         "dns_protocol/DNSResourceRecordTests.cpp"
         "dns_protocol/DNSMessageTests.cpp"
+        "dns_codec/DNSNameCodecTests.cpp"
+        "dns_codec/DNSHeaderCodecTests.cpp"
+        "dns_codec/DNSQuestionCodecTests.cpp"
+        "dns_codec/DNSResourceRecordCodecTests.cpp"
+        "dns_codec/DNSMessageCodecTests.cpp"
 )
 
 catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)
