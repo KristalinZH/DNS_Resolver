@@ -1,3 +1,7 @@
+# ============================================================
+# DNS Core
+# ============================================================
+
 add_library(dns_core STATIC)
 
 set_target_properties(dns_core PROPERTIES OUTPUT_NAME "dns_core")
@@ -12,8 +16,6 @@ target_sources(
         "dns_codec/DNSQuestionCodec.cpp"
         "dns_codec/DNSResourceRecordCodec.cpp"
         "dns_codec/DNSMessageCodec.cpp"
-        "resolver/DNSRequestHandler.cpp"
-
 )
 
 target_include_directories(
@@ -28,6 +30,39 @@ target_link_libraries(
         dns_resolver::build_options
         dns_resolver::cxx_version
 )
+
+
+# ============================================================
+# DNS Network
+# ============================================================
+
+add_library(dns_network STATIC)
+
+set_target_properties(dns_network PROPERTIES OUTPUT_NAME "dns_network")
+
+target_sources(
+    dns_network
+    PRIVATE
+        "network/UDPSocket.cpp"
+)
+
+target_include_directories(
+    dns_network
+    PUBLIC
+        "${PROJECT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(
+    dns_network
+    PRIVATE
+        dns_resolver::build_options
+        dns_resolver::cxx_version
+)
+
+
+# ============================================================
+# DNS Runtime
+# ============================================================
 
 add_library(dns_runtime STATIC)
 
@@ -36,12 +71,12 @@ set_target_properties(dns_runtime PROPERTIES OUTPUT_NAME "dns_runtime")
 target_sources(
     dns_runtime
     PRIVATE
-        "network/UDPSocket.cpp"
         "runtime/EpollSelector.cpp"
         "runtime/Reactor.cpp"
         "runtime/ThreadPool.cpp"
         "runtime/EventFD.cpp"
-
+        "runtime/EventLoop.cpp"
+        "runtime/TimerQueue.cpp"
 )
 
 target_include_directories(
@@ -52,11 +87,81 @@ target_include_directories(
 
 target_link_libraries(
     dns_runtime
+    PUBLIC
+        dns_network
     PRIVATE
         dns_resolver::build_options
         dns_resolver::cxx_version
         Threads::Threads
 )
+
+
+# ============================================================
+# DNS Resolution
+# ============================================================
+
+add_library(dns_resolution STATIC)
+
+set_target_properties(dns_resolution PROPERTIES OUTPUT_NAME "dns_resolution")
+
+target_sources(
+    dns_resolution
+    PRIVATE
+        "resolver/DNSRequestHandler.cpp"
+)
+
+target_include_directories(
+    dns_resolution
+    PUBLIC
+        "${PROJECT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(
+    dns_resolution
+    PUBLIC
+        dns_core
+    PRIVATE
+        dns_resolver::build_options
+        dns_resolver::cxx_version
+)
+
+
+# ============================================================
+# DNS Transport
+# ============================================================
+
+add_library(dns_transport STATIC)
+
+set_target_properties(dns_transport PROPERTIES OUTPUT_NAME "dns_transport")
+
+target_sources(
+    dns_transport
+    PRIVATE
+        "transport/UDPUpstreamTransport.cpp"
+)
+
+target_include_directories(
+    dns_transport
+    PUBLIC
+        "${PROJECT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(
+    dns_transport
+    PUBLIC
+        dns_resolution
+        dns_core
+        dns_network
+        dns_runtime
+    PRIVATE
+        dns_resolver::build_options
+        dns_resolver::cxx_version
+)
+
+
+# ============================================================
+# DNS Server
+# ============================================================
 
 add_executable(dns_server)
 
@@ -72,7 +177,10 @@ target_link_libraries(
     dns_server
     PRIVATE
         dns_core
+        dns_network
         dns_runtime
+        dns_resolution
+        dns_transport
         dns_resolver::build_options
         dns_resolver::cxx_version
 )

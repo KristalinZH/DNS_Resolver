@@ -4,7 +4,10 @@ target_link_libraries(
     dns_tests
     PRIVATE
         dns_core
+        dns_network
         dns_runtime
+        dns_resolution
+        dns_transport
         Catch2::Catch2WithMain
         dns_resolver::build_options
         dns_resolver::cxx_version
@@ -32,10 +35,11 @@ target_sources(
         "runtime/WorkQueueTests.cpp"
         "runtime/ThreadPoolTests.cpp"
         "runtime/EventFDTests.cpp"
-        "runtime/CompletionQueueTests.cpp"
         "integration/EventFDEpollIntegrationTests.cpp"
-        "integration/CompletionQueueEventFDIntegrationTests.cpp"
         "integration/ReactorCompletionIntegrationTests.cpp"
+        "runtime/EventLoopTests.cpp"
+        "runtime/TimerQueueTests.cpp"
+        "transport/UDPUpstreamTransportTests.cpp"
 )
 
 catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)
