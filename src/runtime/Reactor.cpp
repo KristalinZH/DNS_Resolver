@@ -1,15 +1,14 @@
 #include "runtime/Reactor.hpp"
 #include <stdexcept>
+#include <iostream>
 #include <utility>
 
 namespace runtime {
 
-Reactor::Reactor(const std::string& _address, std::uint16_t _port, DatagramHandler _handler, std::size_t _worker_count)
-    : socket(),
-      selector(),
+Reactor::Reactor(EventLoop& _event_loop, const std::string& _address, std::uint16_t _port, DatagramHandler _handler, std::size_t _worker_count)
+    : event_loop(_event_loop),
+      socket(),
       handler(std::move(_handler)),
-      completion_event(),
-      completions(),
       thread_pool(_worker_count)
 {
     if (!handler) {
@@ -20,35 +19,49 @@ Reactor::Reactor(const std::string& _address, std::uint16_t _port, DatagramHandl
 
     socket.bind(_address, _port);
 
-    selector.add(socket.native_handle(), true, false);
-    selector.add(completion_event.native_handle(), true, false);
+    event_loop.register_io(
+        socket.native_handle(),
+        IOInterest::read,
+        [this](const IOEvent& _event) {
+            handle_io_event(_event);
+        }
+    );
 }
 
-std::size_t Reactor::run_once(int timeout_ms) {
-    const auto events = selector.wait(timeout_ms);
-    std::size_t processed = 0;
+Reactor::~Reactor() {
+    // Wait until all submitted request handlers have finished.
+    thread_pool.shutdown();
 
-    for (const auto& event : events) {
-        if (event.error || event.hangup) {
-            throw std::runtime_error(
-                "A monitored file descriptor reported an epoll error or hangup"
-            );
-        }
+    // The EventLoop must already be stopped and its thread joined.
+    // In that state, unregister_io can safely be called here.
+    try {
+        event_loop.unregister_io(socket.native_handle());
+    }
+    catch (...) {
+        // Destruction must not throw.
+    }
+}
 
-        if (event.fd == socket.native_handle() && event.readable) {
-            processed += handle_readable_event();
-        }
-        else if (event.fd == completion_event.native_handle() && event.readable) {
-            handle_completion_event();
-        }
+void Reactor::handle_io_event(const IOEvent& _event) {
+    if (_event.error || _event.hangup) {
+        std::cerr << "Reactor: UDP socket reported an I/O error or hangup\n";
+        return;
     }
 
-    return processed;
+    if (_event.readable) {
+        try {
+            handle_readable_event();
+        }
+        catch (const std::exception& _exception) {
+            std::cerr << "Reactor: failed to receive UDP datagram: " << _exception.what() << '\n';
+        }
+        catch (...) {
+            std::cerr << "Reactor: unknown error while receiving UDP datagram\n";
+        }
+    }
 }
 
-std::size_t Reactor::handle_readable_event() {
-    std::size_t processed = 0;
-
+void Reactor::handle_readable_event() {
     while (true) {
         network::UDPEndpoint sender{};
         auto packet = socket.receive(sender);
@@ -57,96 +70,68 @@ std::size_t Reactor::handle_readable_event() {
             break;
         }
 
-        ++processed;
-
-        // Move packet into the task so that its lifetime is independent
-        // of this function.
+        // The packet and sender are moved into the worker task.
+        // Their lifetime is independent of this function.
         (void)thread_pool.submit(
             [this,
              packet = std::move(*packet),
              sender = std::move(sender)]() mutable
             {
-                try {
-                    const auto response = handler(
-                        std::span<const std::uint8_t>(packet),
-                        sender
-                    );
-
-                    if (!response.has_value()) {
-                        return;
-                    }
-
-                    post_completion({
-                        sender,
-                        *response
-                    });
-                }
-                catch (...) {
-                    // An exception from one request must not terminate
-                    // the worker thread or the entire server.
-                    // The request is dropped for now.
-                }
+                process_datagram(
+                    std::move(packet),
+                    std::move(sender)
+                );
             }
         );
     }
-
-    return processed;
 }
 
-void Reactor::post_completion(DatagramCompletion completion) {
-    completions.push(std::move(completion));
-    completion_event.notify();
-}
+void Reactor::process_datagram(std::vector<std::uint8_t> _packet, network::UDPEndpoint _sender) {
+    try {
+        auto response = handler(
+            std::span<const std::uint8_t>(_packet),
+            _sender
+        );
 
-void Reactor::handle_completion_event() {
-    (void)completion_event.drain();
-    send_completions();
-}
-
-void Reactor::send_completions() {
-    while (true) {
-        auto completion = completions.try_pop();
-
-        if (!completion.has_value()) {
-            break;
+        if (!response.has_value()) {
+            return;
         }
 
+        // Socket writes are performed through the EventLoop,
+        // keeping network I/O in one event-loop thread.
+        event_loop.post(
+            [this,
+             response = std::move(*response),
+             sender = std::move(_sender)]() mutable
+            {
+                send_response(
+                    std::move(response),
+                    std::move(sender)
+                );
+            }
+        );
+    }
+    catch (const std::exception& _exception) {
+        std::cerr << "Reactor: request processing failed: " << _exception.what() << '\n';
+    }
+    catch (...) {
+        std::cerr << "Reactor: unknown error while processing request\n";
+    }
+}
+
+void Reactor::send_response(std::vector<std::uint8_t> _response, network::UDPEndpoint _destination) {
+    try {
         const bool sent = socket.send(
-            completion->payload,
-            completion->destination
+            _response,
+            _destination
         );
 
         if (!sent) {
-            throw std::runtime_error(
-                "Could not send completed UDP response immediately"
-            );
+            std::cerr << "Reactor: UDP response could not be sent immediately\n";
         }
     }
-}
-
-void Reactor::run() {
-    running.store(true);
-
-    while (running.load()) {
-        (void)run_once(-1);
-    }
-
-    // Stop accepting new work and wait for submitted tasks to finish.
-    thread_pool.shutdown();
-
-    // Workers may have published completions while shutdown was running.
-    // Send those responses before leaving the Reactor thread.
-    send_completions();
-}
-
-void Reactor::stop() noexcept {
-    running.store(false);
-
-    try {
-        completion_event.notify();
-    }
-    catch (...) {
-        // stop() is noexcept.
+    catch (const std::exception& _exception) {
+        std::cerr << "Reactor: failed to send UDP response: " << _exception.what() << '\n';
     }
 }
 
