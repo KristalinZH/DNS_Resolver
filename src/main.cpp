@@ -1,10 +1,11 @@
-#include "dns_codec/DNSMessageCodec.hpp"
-#include "network/UDPSocket.hpp"
-#include "resolver/DNSRequestHandler.hpp"
 #include "runtime/Reactor.hpp"
+#include "network/UDPSocket.hpp"
+#include "runtime/EventLoop.hpp"
+#include "dns_codec/DNSMessageCodec.hpp"
+#include "resolver/DNSRequestHandler.hpp"
 #include <exception>
-#include <iostream>
 #include <optional>
+#include <iostream>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -12,20 +13,21 @@
 
 int main(int argc, char* argv[])
 {
-    const std::string address = argc >= 2 ? argv[1] : "127.0.0.1";
+    const std::string address =
+        argc >= 2 ? argv[1] : "127.0.0.1";
 
     std::uint16_t port = 5353;
 
     if (argc >= 3) {
         try {
-            const unsigned long parsedPort = std::stoul(argv[2]);
+            const unsigned long parsed_port = std::stoul(argv[2]);
 
-            if (parsedPort == 0 || parsedPort > 65535) {
+            if (parsed_port == 0 || parsed_port > 65535) {
                 std::cerr << "Invalid port number\n";
                 return 1;
             }
 
-            port = static_cast<std::uint16_t>(parsedPort);
+            port = static_cast<std::uint16_t>(parsed_port);
         }
         catch (const std::exception&) {
             std::cerr << "Invalid port number\n";
@@ -34,12 +36,14 @@ int main(int argc, char* argv[])
     }
 
     try {
-        resolver::DNSRequestHandler dnsHandler;
+        runtime::EventLoop event_loop;
+        resolver::DNSRequestHandler dns_handler;
 
         runtime::Reactor reactor(
+            event_loop,
             address,
             port,
-            [&dnsHandler](
+            [&dns_handler](
                 std::span<const std::uint8_t> packet,
                 const network::UDPEndpoint&
             ) -> std::optional<std::vector<std::uint8_t>>
@@ -49,7 +53,7 @@ int main(int argc, char* argv[])
                         dns_codec::decode_message(packet);
 
                     const auto response =
-                        dnsHandler.handle(request);
+                        dns_handler.handle(request);
 
                     return dns_codec::encode_message(response);
                 }
@@ -73,7 +77,8 @@ int main(int argc, char* argv[])
             << endpoint.port
             << " (UDP)\n";
 
-        reactor.run();
+        // The EventLoop now owns the event-processing cycle.
+        event_loop.run();
     }
     catch (const std::exception& error) {
         std::cerr
