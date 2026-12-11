@@ -11,7 +11,7 @@ namespace network {
 
 struct UDPEndpoint {
     std::string address;
-    std::uint16_t port;
+    std::uint16_t port{0};
 };
 
 class UDPSocket {

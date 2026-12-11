@@ -6,6 +6,7 @@
 #include <optional>
 #include <cstdint>
 #include <atomic>
+#include <string>
 #include <chrono>
 #include <thread>
 #include <vector>
@@ -202,4 +203,99 @@ TEST_CASE("Reactor rejects an empty handler", "[runtime][reactor]") {
         ),
         std::invalid_argument
     );
+}
+
+TEST_CASE("Reactor receives an IPv6 UDP datagram and sends a response", "[runtime][reactor][ipv6]") {
+    runtime::EventLoop event_loop;
+
+    runtime::Reactor reactor(
+        event_loop,
+        "::1",
+        0,
+        [](
+            std::span<const std::uint8_t> _request,
+            const network::UDPEndpoint&,
+            runtime::DatagramCompletionHandler _completion
+        ) {
+            _completion(
+                std::vector<std::uint8_t>(
+                    _request.begin(),
+                    _request.end()
+                )
+            );
+        }
+    );
+
+    EventLoopRunner runner(event_loop);
+
+    network::UDPSocket client;
+    client.bind("::1", 0);
+
+    const std::vector<std::uint8_t> request{
+        0x12, 0x34, 0x56, 0x78
+    };
+
+    REQUIRE(client.send(request, reactor.local_endpoint()));
+
+    std::optional<std::vector<std::uint8_t>> response;
+    network::UDPEndpoint sender{};
+
+    REQUIRE(wait_until([&] {
+        response = client.receive(sender);
+        return response.has_value();
+    }));
+
+    REQUIRE(*response == request);
+
+    REQUIRE(sender.address == "::1");
+    REQUIRE(sender.port == reactor.local_endpoint().port);
+
+    runner.rethrow_if_failed();
+}
+
+TEST_CASE("Reactor passes the IPv6 client endpoint to the handler", "[runtime][reactor][ipv6]") {
+    runtime::EventLoop event_loop;
+
+    std::atomic<bool> handler_called{false};
+    std::atomic<bool> correct_endpoint{false};
+
+    network::UDPSocket client;
+    client.bind("::1", 0);
+
+    const auto client_endpoint = client.local_endpoint();
+
+    runtime::Reactor reactor(
+        event_loop,
+        "::1",
+        0,
+        [&](
+            std::span<const std::uint8_t>,
+            const network::UDPEndpoint& _sender,
+            runtime::DatagramCompletionHandler _completion
+        ) {
+            correct_endpoint.store(
+                _sender.address == client_endpoint.address &&
+                _sender.port == client_endpoint.port
+            );
+
+            handler_called.store(true);
+            _completion(std::nullopt);
+        }
+    );
+
+    EventLoopRunner runner(event_loop);
+
+    const std::vector<std::uint8_t> request{
+        0xAA, 0xBB
+    };
+
+    REQUIRE(client.send(request, reactor.local_endpoint()));
+
+    REQUIRE(wait_until([&] {
+        return handler_called.load();
+    }));
+
+    REQUIRE(correct_endpoint.load());
+
+    runner.rethrow_if_failed();
 }

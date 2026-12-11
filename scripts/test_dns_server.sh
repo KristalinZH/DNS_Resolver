@@ -48,6 +48,7 @@ DNS_TEST_TIMEOUT="${DNS_TEST_TIMEOUT:-5}"
 
 DNS_PARALLEL_REQUESTS="${DNS_PARALLEL_REQUESTS:-20}"
 DNS_PARALLEL_JOBS="${DNS_PARALLEL_JOBS:-10}"
+CNAME_TEST_NAME="${CNAME_TEST_NAME:-www.github.com}"
 
 BASE_PORT=5354
 
@@ -262,7 +263,6 @@ start_server()
 
     SERVER_PID=$!
 
-    # Wait for the process to initialize.
     sleep 0.5
 
     if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
@@ -271,11 +271,6 @@ start_server()
 
         SERVER_PID=""
         return 1
-    fi
-
-    if ! grep -q "DNS server listening" "${SERVER_LOG}"; then
-        echo -e "${YELLOW}Server is running, but its startup message was not detected.${RESET}"
-        cat "${SERVER_LOG}"
     fi
 
     return 0
@@ -347,7 +342,7 @@ test_nxdomain()
 {
     local description="NXDOMAIN response"
 
-    local name="this-name-should-not-exist-928374.example.com"
+    local name="this-name-should-not-exist-928374.invalid"
 
     local output
 
@@ -398,6 +393,8 @@ test_parallel_requests()
 {
     local count="${DNS_PARALLEL_REQUESTS}"
     local jobs="${DNS_PARALLEL_JOBS}"
+    PARALLEL_SUCCESSES=0
+    PARALLEL_FAILURES=0
 
     print_section "CONCURRENT REQUESTS (${count} requests)"
 
@@ -500,10 +497,10 @@ test_dns_configuration()
         "google.com" TXT
 
     test_dns_record "CNAME record" \
-        "www.youtube.com" CNAME
+        "${CNAME_TEST_NAME}" CNAME
 
     test_dns_record "PTR record" \
-        "8.8.8.8" PTR
+        "8.8.8.8.in-addr.arpa" PTR
 
     print_section "DNS RESPONSE BEHAVIOR"
 

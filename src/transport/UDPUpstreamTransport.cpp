@@ -1,9 +1,64 @@
 #include "transport/UDPUpstreamTransport.hpp"
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <algorithm>
 #include <exception>
 #include <stdexcept>
 #include <iostream>
 #include <utility>
+#include <array>
+
+namespace {
+
+struct NormalizedAddress {
+    int family{};
+    std::array<std::uint8_t, 16> bytes{};
+};
+
+bool normalize_address(const std::string& address, NormalizedAddress& result) noexcept
+{
+    in_addr ipv4{};
+
+    if (inet_pton(AF_INET, address.c_str(), &ipv4) == 1) {
+        result.family = AF_INET;
+
+        const auto* bytes =
+            reinterpret_cast<const std::uint8_t*>(&ipv4);
+
+        std::copy(bytes, bytes + 4, result.bytes.begin());
+
+        return true;
+    }
+
+    in6_addr ipv6{};
+
+    if (inet_pton(AF_INET6, address.c_str(), &ipv6) == 1) {
+        if (IN6_IS_ADDR_V4MAPPED(&ipv6)) {
+            result.family = AF_INET;
+
+            std::copy(
+                ipv6.s6_addr + 12,
+                ipv6.s6_addr + 16,
+                result.bytes.begin()
+            );
+        }
+        else {
+            result.family = AF_INET6;
+
+            std::copy(
+                ipv6.s6_addr,
+                ipv6.s6_addr + 16,
+                result.bytes.begin()
+            );
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
+}
 
 namespace transport {
 
@@ -22,7 +77,7 @@ UDPUpstreamTransport::UDPUpstreamTransport(
         throw std::invalid_argument("UDP timeout must be positive");
     }
 
-    socket.bind("0.0.0.0", 0);
+    socket.bind("::", 0);
 
     event_loop.register_io(
         socket.native_handle(),
@@ -285,8 +340,29 @@ std::uint16_t UDPUpstreamTransport::allocate_transaction_id() {
     throw std::runtime_error("No available DNS transaction IDs");
 }
 
-bool UDPUpstreamTransport::matches_endpoint( const resolver::DNSUpstreamEndpoint& _expected, const network::UDPEndpoint& _actual) noexcept {
-    return _expected.address == _actual.address && _expected.port == _actual.port;
+bool UDPUpstreamTransport::matches_endpoint(const resolver::DNSUpstreamEndpoint& _expected, const network::UDPEndpoint& _actual) noexcept {
+    if (_expected.port != _actual.port) {
+        return false;
+    }
+
+    NormalizedAddress expected{};
+    NormalizedAddress actual{};
+
+    if (!normalize_address(_expected.address, expected) || !normalize_address(_actual.address, actual)) {
+        return false;
+    }
+
+    if (expected.family != actual.family) {
+        return false;
+    }
+
+    const std::size_t address_size = expected.family == AF_INET ? 4 : 16;
+
+    return std::equal(
+        expected.bytes.begin(),
+        expected.bytes.begin() + address_size,
+        actual.bytes.begin()
+    );
 }
 
 }

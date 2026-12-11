@@ -8,6 +8,52 @@
 
 using namespace dns_codec;
 
+namespace {
+
+void append_test_uint16(std::vector<std::uint8_t>& output,  std::uint16_t value) {
+    output.push_back(static_cast<std::uint8_t>(value >> 8));
+    output.push_back(static_cast<std::uint8_t>(value & 0xFF));
+}
+
+void append_test_uint32(std::vector<std::uint8_t>& output, std::uint32_t value) {
+    output.push_back(static_cast<std::uint8_t>(value >> 24));
+    output.push_back(static_cast<std::uint8_t>((value >> 16) & 0xFF));
+    output.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFF));
+    output.push_back(static_cast<std::uint8_t>(value & 0xFF));
+}
+
+std::vector<std::uint8_t> make_test_resource_record_packet(DNSType type, const std::vector<std::uint8_t>& rdata) {
+    std::vector<std::uint8_t> packet =
+        dns_codec::encode_name(DNSName("example.com"));
+
+    append_test_uint16(
+        packet,
+        static_cast<std::uint16_t>(type)
+    );
+
+    append_test_uint16(
+        packet,
+        static_cast<std::uint16_t>(DNSClass::IN)
+    );
+
+    append_test_uint32(packet, 300);
+
+    append_test_uint16(
+        packet,
+        static_cast<std::uint16_t>(rdata.size())
+    );
+
+    packet.insert(
+        packet.end(),
+        rdata.begin(),
+        rdata.end()
+    );
+
+    return packet;
+}
+
+}
+
 TEST_CASE("DNSResourceRecordCodec encodes an A record", "[DNSResourceRecordCodec]")
 {
     DNSResourceRecord record{
@@ -395,4 +441,149 @@ TEST_CASE("DNSResourceRecordCodec rejects an invalid compression pointer in NS R
         decode_resource_record(packet, 0),
         std::invalid_argument
     );
+}
+
+
+// ---------------------------------------------------------
+// MX
+// ---------------------------------------------------------
+
+TEST_CASE("DNSResourceRecordCodec decodes compressed MX RDATA", "[dns_codec][resource_record][mx]") {
+    // Preference = 10
+    // Exchange = compressed pointer to example.com at offset 0.
+
+    const std::vector<std::uint8_t> rdata{
+        0x00, 0x0A,
+        0xC0, 0x00
+    };
+
+    const auto packet = make_test_resource_record_packet(
+        DNSType::MX,
+        rdata
+    );
+
+    const auto decoded =
+        dns_codec::decode_resource_record(packet, 0);
+
+    const auto expected_name =
+        dns_codec::encode_name(DNSName("example.com"));
+
+    REQUIRE(decoded.record.type == DNSType::MX);
+    REQUIRE(decoded.record.record_class == DNSClass::IN);
+    REQUIRE(decoded.record.ttl == 300);
+
+    REQUIRE(decoded.record.rdata.size() == 2 + expected_name.size());
+
+    REQUIRE(decoded.record.rdata[0] == 0x00);
+    REQUIRE(decoded.record.rdata[1] == 0x0A);
+
+    REQUIRE(
+        std::vector<std::uint8_t>(
+            decoded.record.rdata.begin() + 2,
+            decoded.record.rdata.end()
+        ) == expected_name
+    );
+
+    REQUIRE(decoded.next_offset == packet.size());
+}
+
+// ---------------------------------------------------------
+// SOA
+// ---------------------------------------------------------
+
+TEST_CASE("DNSResourceRecordCodec decodes compressed SOA RDATA", "[dns_codec][resource_record][soa]") {
+    // MNAME = compressed pointer to example.com.
+    // RNAME = compressed pointer to example.com.
+    // SERIAL = 1
+    // REFRESH = 2
+    // RETRY = 3
+    // EXPIRE = 4
+    // MINIMUM = 5
+
+    std::vector<std::uint8_t> rdata{
+        0xC0, 0x00,
+        0xC0, 0x00
+    };
+
+    append_test_uint32(rdata, 1);
+    append_test_uint32(rdata, 2);
+    append_test_uint32(rdata, 3);
+    append_test_uint32(rdata, 4);
+    append_test_uint32(rdata, 5);
+
+    const auto packet = make_test_resource_record_packet(
+        DNSType::SOA,
+        rdata
+    );
+
+    const auto decoded =
+        dns_codec::decode_resource_record(packet, 0);
+
+    const auto expected_name =
+        dns_codec::encode_name(DNSName("example.com"));
+
+    std::vector<std::uint8_t> expected_rdata = expected_name;
+
+    expected_rdata.insert(
+        expected_rdata.end(),
+        expected_name.begin(),
+        expected_name.end()
+    );
+
+    append_test_uint32(expected_rdata, 1);
+    append_test_uint32(expected_rdata, 2);
+    append_test_uint32(expected_rdata, 3);
+    append_test_uint32(expected_rdata, 4);
+    append_test_uint32(expected_rdata, 5);
+
+    REQUIRE(decoded.record.type == DNSType::SOA);
+    REQUIRE(decoded.record.ttl == 300);
+    REQUIRE(decoded.record.rdata == expected_rdata);
+    REQUIRE(decoded.next_offset == packet.size());
+}
+
+// ---------------------------------------------------------
+// SRV
+// ---------------------------------------------------------
+
+TEST_CASE("DNSResourceRecordCodec decodes compressed SRV RDATA", "[dns_codec][resource_record][srv]") {
+    // Priority = 1
+    // Weight = 2
+    // Port = 443
+    // Target = compressed pointer to example.com.
+
+    const std::vector<std::uint8_t> rdata{
+        0x00, 0x01,
+        0x00, 0x02,
+        0x01, 0xBB,
+        0xC0, 0x00
+    };
+
+    const auto packet = make_test_resource_record_packet(
+        DNSType::SRV,
+        rdata
+    );
+
+    const auto decoded =
+        dns_codec::decode_resource_record(packet, 0);
+
+    const auto expected_name =
+        dns_codec::encode_name(DNSName("example.com"));
+
+    std::vector<std::uint8_t> expected_rdata{
+        0x00, 0x01,
+        0x00, 0x02,
+        0x01, 0xBB
+    };
+
+    expected_rdata.insert(
+        expected_rdata.end(),
+        expected_name.begin(),
+        expected_name.end()
+    );
+
+    REQUIRE(decoded.record.type == DNSType::SRV);
+    REQUIRE(decoded.record.ttl == 300);
+    REQUIRE(decoded.record.rdata == expected_rdata);
+    REQUIRE(decoded.next_offset == packet.size());
 }

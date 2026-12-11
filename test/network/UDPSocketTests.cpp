@@ -275,3 +275,108 @@ TEST_CASE("UDPSocket rejects local endpoint access after move", "[network][udp]"
         std::logic_error
     );
 }
+
+TEST_CASE("UDPSocket can bind to an IPv6 local address", "[network][udp][ipv6]")
+{
+    network::UDPSocket socket;
+
+    REQUIRE_NOTHROW(socket.bind("::1", 0));
+
+    const auto endpoint = socket.local_endpoint();
+
+    REQUIRE(endpoint.address == "::1");
+    REQUIRE(endpoint.port != 0);
+}
+
+TEST_CASE("UDPSocket can send and receive an IPv6 UDP datagram", "[network][udp][ipv6]")
+{
+    network::UDPSocket server;
+    network::UDPSocket client;
+
+    server.bind("::1", 0);
+
+    const auto server_endpoint = server.local_endpoint();
+
+    const std::vector<std::uint8_t> message{
+        'i', 'p', 'v', '6'
+    };
+
+    REQUIRE(client.send(message, server_endpoint));
+    REQUIRE(wait_for_data(server));
+
+    network::UDPEndpoint sender{};
+
+    const auto received = server.receive(sender);
+
+    REQUIRE(received.has_value());
+    REQUIRE(*received == message);
+    REQUIRE(sender.address == "::1");
+    REQUIRE(sender.port != 0);
+
+    const std::vector<std::uint8_t> response{
+        'o', 'k'
+    };
+
+    REQUIRE(server.send(response, sender));
+    REQUIRE(wait_for_data(client));
+
+    network::UDPEndpoint response_sender{};
+
+    const auto received_response = client.receive(response_sender);
+
+    REQUIRE(received_response.has_value());
+    REQUIRE(*received_response == response);
+    REQUIRE(response_sender.address == "::1");
+    REQUIRE(response_sender.port == server_endpoint.port);
+}
+
+TEST_CASE("UDPSocket supports IPv4 communication through a dual-stack socket", "[network][udp][ipv6]")
+{
+    network::UDPSocket server;
+    network::UDPSocket client;
+
+    server.bind("127.0.0.1", 0);
+
+    const auto destination = server.local_endpoint();
+
+    REQUIRE(destination.address == "127.0.0.1");
+    REQUIRE(destination.port != 0);
+
+    const std::vector<std::uint8_t> message{
+        0x12, 0x34, 0x56
+    };
+
+    REQUIRE(client.send(message, destination));
+    REQUIRE(wait_for_data(server));
+
+    network::UDPEndpoint sender{};
+
+    const auto received = server.receive(sender);
+
+    REQUIRE(received.has_value());
+    REQUIRE(*received == message);
+    REQUIRE(sender.address == "127.0.0.1");
+    REQUIRE(sender.port != 0);
+}
+
+TEST_CASE("UDPSocket rejects an invalid IPv6 address", "[network][udp][ipv6]")
+{
+    network::UDPSocket socket;
+
+    REQUIRE_THROWS_AS(
+        socket.bind("not-an-ipv6-address", 5353),
+        std::invalid_argument
+    );
+
+    const std::array<std::uint8_t, 1> data{42};
+
+    const network::UDPEndpoint invalid_destination{
+        "not-an-ipv6-address",
+        5353
+    };
+
+    REQUIRE_THROWS_AS(
+        socket.send(data, invalid_destination),
+        std::invalid_argument
+    );
+}

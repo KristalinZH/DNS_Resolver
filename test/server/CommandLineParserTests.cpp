@@ -270,3 +270,15 @@ TEST_CASE("CommandLineParser generates usage information", "[server]")
     REQUIRE(help.find("--no-cache") != std::string::npos);
     REQUIRE(help.find("--help") != std::string::npos);
 }
+
+TEST_CASE("CommandLineParser accepts IPv6 listening addresses", "[server][ipv6]")
+{
+    const auto config = parse_arguments({
+        "dns_server",
+        "--listen-address", "::1",
+        "--listen-port", "5353"
+    });
+
+    REQUIRE(config.listen_address == "::1");
+    REQUIRE(config.listen_port == 5353);
+}

@@ -1,9 +1,9 @@
 #ifndef RECURSIVE_RESOLVER_HPP
 #define RECURSIVE_RESOLVER_HPP
 
-#include "resolver/recursive/RootHints.hpp"
 #include "resolver/UpstreamTransport.hpp"
 #include "resolver/Resolver.hpp"
+#include "RootHints.hpp"
 #include <cstddef>
 
 namespace resolver {

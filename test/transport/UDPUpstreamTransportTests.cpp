@@ -23,6 +23,18 @@ public:
         });
     }
 
+    explicit FakeDNSServer(bool _respond, bool _malformed, const std::string& _address) : respond(_respond), malformed(_malformed)
+    {
+        socket.bind(_address, 0);
+        endpoint = socket.local_endpoint();
+
+        running.store(true);
+
+        worker = std::thread([this]() {
+            server_loop();
+        });
+    }
+
     ~FakeDNSServer()
     {
         running.store(false);
@@ -216,6 +228,118 @@ TEST_CASE("UDPUpstreamTransport retries requests after timeout", "[upstreamtrans
 TEST_CASE("UDPUpstreamTransport rejects malformed DNS responses", "[upstreamtransport][udp]")
 {
     FakeDNSServer server(true, true);
+
+    runtime::EventLoop event_loop;
+    runtime::TimerQueue timer_queue(event_loop);
+
+    transport::UDPUpstreamTransport upstream(
+        event_loop,
+        timer_queue,
+        500ms,
+        0
+    );
+
+    EventLoopRunner runner(event_loop);
+
+    std::promise<resolver::UpstreamResult> promise;
+    auto future = promise.get_future();
+
+    static_cast<void>(upstream.async_query(
+        server.upstream_endpoint(),
+        make_dns_query(),
+        [&promise](resolver::UpstreamResult _result) {
+            promise.set_value(std::move(_result));
+        }
+    ));
+
+    REQUIRE(future.wait_for(2s) == std::future_status::ready);
+
+    const auto result = future.get();
+
+    REQUIRE(result.status == resolver::UpstreamStatus::invalid_response);
+    REQUIRE(result.response.empty());
+}
+
+TEST_CASE("UDPUpstreamTransport receives a DNS response over IPv6", "[upstreamtransport][udp][ipv6]")
+{
+    FakeDNSServer server(true, false, "::1");
+
+    REQUIRE(server.upstream_endpoint().address == "::1");
+
+    runtime::EventLoop event_loop;
+    runtime::TimerQueue timer_queue(event_loop);
+
+    transport::UDPUpstreamTransport upstream(
+        event_loop,
+        timer_queue,
+        500ms,
+        0
+    );
+
+    EventLoopRunner runner(event_loop);
+
+    std::promise<resolver::UpstreamResult> promise;
+    auto future = promise.get_future();
+
+    const auto request_id = upstream.async_query(
+        server.upstream_endpoint(),
+        make_dns_query(),
+        [&promise](resolver::UpstreamResult _result) {
+            promise.set_value(std::move(_result));
+        }
+    );
+
+    REQUIRE(request_id != 0);
+    REQUIRE(future.wait_for(2s) == std::future_status::ready);
+
+    const auto result = future.get();
+
+    REQUIRE(result.status == resolver::UpstreamStatus::success);
+    REQUIRE(result.response.size() == 12);
+    REQUIRE((result.response[2] & 0x80) != 0);
+    REQUIRE(server.request_count() == 1);
+}
+
+TEST_CASE("UDPUpstreamTransport retries IPv6 requests after timeout", "[upstreamtransport][udp][ipv6]")
+{
+    FakeDNSServer server(false, false, "::1");
+
+    runtime::EventLoop event_loop;
+    runtime::TimerQueue timer_queue(event_loop);
+
+    constexpr std::size_t max_retries = 2;
+
+    transport::UDPUpstreamTransport upstream(
+        event_loop,
+        timer_queue,
+        50ms,
+        max_retries
+    );
+
+    EventLoopRunner runner(event_loop);
+
+    std::promise<resolver::UpstreamResult> promise;
+    auto future = promise.get_future();
+
+    static_cast<void>(upstream.async_query(
+        server.upstream_endpoint(),
+        make_dns_query(),
+        [&promise](resolver::UpstreamResult _result) {
+            promise.set_value(std::move(_result));
+        }
+    ));
+
+    REQUIRE(future.wait_for(2s) == std::future_status::ready);
+
+    const auto result = future.get();
+
+    REQUIRE(result.status == resolver::UpstreamStatus::timeout);
+    REQUIRE(server.request_count() == max_retries + 1);
+}
+
+TEST_CASE("UDPUpstreamTransport rejects malformed IPv6 DNS responses", "[upstreamtransport][udp][ipv6]")
+{
+    FakeDNSServer server(true, true, "::1");
 
     runtime::EventLoop event_loop;
     runtime::TimerQueue timer_queue(event_loop);
