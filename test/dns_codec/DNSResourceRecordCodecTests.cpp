@@ -1,3 +1,4 @@
+#include "dns_codec/DNSNameCodec.hpp"
 #include "dns_codec/DNSResourceRecordCodec.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <stdexcept>
@@ -217,6 +218,181 @@ TEST_CASE("DNSResourceRecordCodec rejects RDATA larger than 65535 bytes", "[DNSR
 
     REQUIRE_THROWS_AS(
         encode_resource_record(record),
+        std::invalid_argument
+    );
+}
+
+TEST_CASE("DNSResourceRecordCodec decodes an NS record", "[DNSResourceRecordCodec][RDATA]")
+{
+    const std::vector<std::uint8_t> packet{
+        // NAME: example.com
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm', 0,
+
+        // TYPE: NS
+        0, 2,
+
+        // CLASS: IN
+        0, 1,
+
+        // TTL: 3600
+        0, 0, 14, 16,
+
+        // RDLENGTH: 17
+        0, 17,
+
+        // RDATA: ns1.example.com
+        3, 'n', 's', '1',
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm', 0
+    };
+
+    const auto decoded = decode_resource_record(packet, 0);
+
+    REQUIRE(decoded.record.type == DNSType::NS);
+
+    const auto decoded_target = decode_name(
+        decoded.record.rdata,
+        0
+    );
+
+    REQUIRE(decoded_target.name == DNSName{"ns1.example.com"});
+    REQUIRE(decoded_target.next_offset == decoded.record.rdata.size());
+    REQUIRE(decoded.next_offset == packet.size());
+}
+
+TEST_CASE("DNSResourceRecordCodec decodes an NS record with compressed RDATA", "[DNSResourceRecordCodec][Compression]")
+{
+    const std::vector<std::uint8_t> packet{
+        // NAME: example.com (offset 0)
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm', 0,
+
+        // TYPE: NS
+        0, 2,
+
+        // CLASS: IN
+        0, 1,
+
+        // TTL: 3600
+        0, 0, 14, 16,
+
+        // RDLENGTH: 6
+        0, 6,
+
+        // RDATA: ns1 + pointer to example.com at offset 0
+        3, 'n', 's', '1',
+        0xC0, 0x00
+    };
+
+    const auto decoded = decode_resource_record(packet, 0);
+
+    REQUIRE(decoded.record.type == DNSType::NS);
+
+    const auto decoded_target = decode_name(
+        decoded.record.rdata,
+        0
+    );
+
+    REQUIRE(decoded_target.name == DNSName{"ns1.example.com"});
+    REQUIRE(decoded_target.next_offset == decoded.record.rdata.size());
+    REQUIRE(decoded.next_offset == packet.size());
+}
+
+TEST_CASE("DNSResourceRecordCodec decodes a CNAME record with compressed RDATA", "[DNSResourceRecordCodec][Compression]")
+{
+    const std::vector<std::uint8_t> packet{
+        // NAME: www.example.com
+        3, 'w', 'w', 'w',
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm', 0,
+
+        // TYPE: CNAME
+        0, 5,
+
+        // CLASS: IN
+        0, 1,
+
+        // TTL: 300
+        0, 0, 1, 44,
+
+        // RDLENGTH: 8
+        0, 8,
+
+        // RDATA: alias + pointer to example.com at offset 4
+        5, 'a', 'l', 'i', 'a', 's',
+        0xC0, 0x04
+    };
+
+    const auto decoded = decode_resource_record(packet, 0);
+
+    REQUIRE(decoded.record.type == DNSType::CNAME);
+
+    const auto decoded_target = decode_name(
+        decoded.record.rdata,
+        0
+    );
+
+    REQUIRE(decoded_target.name == DNSName{"alias.example.com"});
+    REQUIRE(decoded_target.next_offset == decoded.record.rdata.size());
+    REQUIRE(decoded.next_offset == packet.size());
+}
+
+TEST_CASE("DNSResourceRecordCodec rejects NS RDATA with an incorrect length", "[DNSResourceRecordCodec][RDATA]")
+{
+    const std::vector<std::uint8_t> packet{
+        // NAME: example.com
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm', 0,
+
+        // TYPE: NS
+        0, 2,
+
+        // CLASS: IN
+        0, 1,
+
+        // TTL: 300
+        0, 0, 1, 44,
+
+        // RDLENGTH: 5 (incorrect)
+        0, 5,
+
+        // RDATA: ns1.example.com (6 bytes)
+        3, 'n', 's', '1',
+        0xC0, 0x00
+    };
+
+    REQUIRE_THROWS_AS(
+        decode_resource_record(packet, 0),
+        std::invalid_argument
+    );
+}
+
+TEST_CASE("DNSResourceRecordCodec rejects an invalid compression pointer in NS RDATA", "[DNSResourceRecordCodec][Compression]")
+{
+    const std::vector<std::uint8_t> packet{
+        // NAME: example.com
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm', 0,
+
+        // TYPE: NS
+        0, 2,
+
+        // CLASS: IN
+        0, 1,
+
+        // TTL: 300
+        0, 0, 1, 44,
+
+        // RDLENGTH: 2
+        0, 2,
+
+        // Pointer to offset 100, outside packet
+        0xC0, 0x64
+    };
+
+    REQUIRE_THROWS_AS(
+        decode_resource_record(packet, 0),
         std::invalid_argument
     );
 }

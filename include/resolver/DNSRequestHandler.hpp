@@ -1,14 +1,21 @@
+
 #ifndef DNS_REQUEST_HANDLER_HPP
 #define DNS_REQUEST_HANDLER_HPP
 
-#include "dns_protocol/DNSMessage.hpp"
+#include "resolver/Resolver.hpp"
 
 namespace resolver {
 
 class DNSRequestHandler {
 public:
-    [[nodiscard]]
-    DNSMessage handle(const DNSMessage& request) const;
+    using CompletionHandler = Resolver::CompletionHandler;
+
+    explicit DNSRequestHandler(Resolver& _resolver);
+
+    void async_handle(DNSMessage _request, CompletionHandler _handler);
+
+private:
+    Resolver& resolver;
 };
 
 }
