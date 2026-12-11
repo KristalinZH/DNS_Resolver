@@ -43,6 +43,7 @@ target_sources(
         "resolver/forwarding/ForwardingResolverTests.cpp"
         "resolver/recursive/RootHintsTests.cpp"
         "resolver/recursive/RecursiveResolverTests.cpp"
+        "cache/DNSCacheTests.cpp"
 )
 
 catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)

@@ -111,6 +111,7 @@ target_sources(
         "resolver/forwarding/ForwardingResolver.cpp"
         "resolver/recursive/RootHints.cpp"
         "resolver/recursive/RecursiveResolver.cpp"
+        "cache/DNSCache.cpp"
 )
 
 target_include_directories(
