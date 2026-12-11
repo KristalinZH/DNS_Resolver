@@ -108,7 +108,9 @@ target_sources(
     dns_resolution
     PRIVATE
         "resolver/DNSRequestHandler.cpp"
-        "resolver/ForwardingResolver.cpp"
+        "resolver/forwarding/ForwardingResolver.cpp"
+        "resolver/recursive/RootHints.cpp"
+        "resolver/recursive/RecursiveResolver.cpp"
 )
 
 target_include_directories(
