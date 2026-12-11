@@ -1,10 +1,9 @@
-
 #include "runtime/Reactor.hpp"
 #include "runtime/EventLoop.hpp"
 #include "runtime/TimerQueue.hpp"
 #include "dns_codec/DNSMessageCodec.hpp"
 #include "resolver/DNSRequestHandler.hpp"
-#include "resolver/ForwardingResolver.hpp"
+#include "resolver/forwarding/ForwardingResolver.hpp"
 #include "transport/UDPUpstreamTransport.hpp"
 #include <string_view>
 #include <system_error>
