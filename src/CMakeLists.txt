@@ -165,6 +165,32 @@ target_link_libraries(
 
 
 # ============================================================
+# DNS Server Config
+# ============================================================
+
+add_library(dns_server_config STATIC)
+
+target_sources(
+    dns_server_config
+    PRIVATE
+        server/CommandLineParser.cpp
+)
+
+target_include_directories(
+    dns_server_config
+    PUBLIC
+        "${PROJECT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(
+    dns_server_config
+    PUBLIC
+        dns_resolver::build_options
+        dns_resolver::cxx_version
+)
+
+
+# ============================================================
 # DNS Server
 # ============================================================
 
@@ -175,7 +201,7 @@ set_target_properties(dns_server PROPERTIES OUTPUT_NAME "dns_server")
 target_sources(
     dns_server
     PRIVATE
-        main.cpp
+        "server/main.cpp"
 )
 
 target_link_libraries(
@@ -186,6 +212,7 @@ target_link_libraries(
         dns_runtime
         dns_resolution
         dns_transport
+        dns_server_config
         dns_resolver::build_options
         dns_resolver::cxx_version
 )

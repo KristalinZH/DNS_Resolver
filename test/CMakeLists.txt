@@ -8,6 +8,7 @@ target_link_libraries(
         dns_runtime
         dns_resolution
         dns_transport
+        dns_server_config
         Catch2::Catch2WithMain
         dns_resolver::build_options
         dns_resolver::cxx_version
@@ -45,6 +46,7 @@ target_sources(
         "resolver/recursive/RecursiveResolverTests.cpp"
         "cache/DNSCacheTests.cpp"
         "resolver/CachingResolverTests.cpp"
+        "server/CommandLineParserTests.cpp"
 )
 
 catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)
