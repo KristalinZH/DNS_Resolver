@@ -44,6 +44,7 @@ target_sources(
         "resolver/recursive/RootHintsTests.cpp"
         "resolver/recursive/RecursiveResolverTests.cpp"
         "cache/DNSCacheTests.cpp"
+        "resolver/CachingResolverTests.cpp"
 )
 
 catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)
