@@ -40,6 +40,7 @@ target_sources(
         "runtime/EventLoopTests.cpp"
         "runtime/TimerQueueTests.cpp"
         "transport/UDPUpstreamTransportTests.cpp"
+        "resolver/ForwardingResolverTests.cpp"
 )
 
 catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)

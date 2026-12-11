@@ -2,10 +2,12 @@
 #include <stdexcept>
 #include <iostream>
 #include <utility>
+#include <memory>
+#include <atomic>
 
 namespace runtime {
 
-Reactor::Reactor(EventLoop& _event_loop, const std::string& _address, std::uint16_t _port, DatagramHandler _handler, std::size_t _worker_count)
+Reactor::Reactor( EventLoop& _event_loop, const std::string& _address, std::uint16_t _port, DatagramHandler _handler, std::size_t _worker_count)
     : event_loop(_event_loop),
       socket(),
       handler(std::move(_handler)),
@@ -33,7 +35,6 @@ Reactor::~Reactor() {
     thread_pool.shutdown();
 
     // The EventLoop must already be stopped and its thread joined.
-    // In that state, unregister_io can safely be called here.
     try {
         event_loop.unregister_io(socket.native_handle());
     }
@@ -70,8 +71,6 @@ void Reactor::handle_readable_event() {
             break;
         }
 
-        // The packet and sender are moved into the worker task.
-        // Their lifetime is independent of this function.
         (void)thread_pool.submit(
             [this,
              packet = std::move(*packet),
@@ -88,25 +87,37 @@ void Reactor::handle_readable_event() {
 
 void Reactor::process_datagram(std::vector<std::uint8_t> _packet, network::UDPEndpoint _sender) {
     try {
-        auto response = handler(
+        auto completed = std::make_shared<std::atomic_bool>(false);
+
+        auto destination = _sender;
+
+        handler(
             std::span<const std::uint8_t>(_packet),
-            _sender
-        );
-
-        if (!response.has_value()) {
-            return;
-        }
-
-        // Socket writes are performed through the EventLoop,
-        // keeping network I/O in one event-loop thread.
-        event_loop.post(
+            _sender,
             [this,
-             response = std::move(*response),
-             sender = std::move(_sender)]() mutable
+             completed,
+             destination = std::move(destination)](
+                std::optional<std::vector<std::uint8_t>> _response
+            ) mutable
             {
-                send_response(
-                    std::move(response),
-                    std::move(sender)
+                if (completed->exchange(true)) {
+                    return;
+                }
+
+                if (!_response.has_value()) {
+                    return;
+                }
+
+                event_loop.post(
+                    [this,
+                     response = std::move(*_response),
+                     destination = std::move(destination)]() mutable
+                    {
+                        send_response(
+                            std::move(response),
+                            std::move(destination)
+                        );
+                    }
                 );
             }
         );
@@ -119,12 +130,10 @@ void Reactor::process_datagram(std::vector<std::uint8_t> _packet, network::UDPEn
     }
 }
 
+
 void Reactor::send_response(std::vector<std::uint8_t> _response, network::UDPEndpoint _destination) {
     try {
-        const bool sent = socket.send(
-            _response,
-            _destination
-        );
+        const bool sent = socket.send(_response, _destination);
 
         if (!sent) {
             std::cerr << "Reactor: UDP response could not be sent immediately\n";

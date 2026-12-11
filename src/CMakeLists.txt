@@ -108,6 +108,7 @@ target_sources(
     dns_resolution
     PRIVATE
         "resolver/DNSRequestHandler.cpp"
+        "resolver/ForwardingResolver.cpp"
 )
 
 target_include_directories(

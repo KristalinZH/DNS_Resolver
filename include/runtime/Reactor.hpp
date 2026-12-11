@@ -14,16 +14,13 @@
 
 namespace runtime {
 
-using DatagramHandler = std::function<
-    std::optional<std::vector<std::uint8_t>>(
-        std::span<const std::uint8_t>,
-        const network::UDPEndpoint&
-    )
->;
+using DatagramCompletionHandler = std::function<void(std::optional<std::vector<std::uint8_t>>)>;
+
+using DatagramHandler = std::function<void(std::span<const std::uint8_t>, const network::UDPEndpoint&, DatagramCompletionHandler)>;
 
 class Reactor {
 public:
-    Reactor(EventLoop& _event_loop, const std::string& _address, std::uint16_t _port, DatagramHandler _handler, std::size_t _worker_count = 4);
+    Reactor( EventLoop& _event_loop, const std::string& _address, std::uint16_t _port, DatagramHandler _handler, std::size_t _worker_count = 4);
 
     ~Reactor();
 
@@ -41,7 +38,9 @@ private:
 
     void handle_io_event(const IOEvent& _event);
     void handle_readable_event();
+
     void process_datagram(std::vector<std::uint8_t> _packet, network::UDPEndpoint _sender);
+
     void send_response(std::vector<std::uint8_t> _response, network::UDPEndpoint _destination);
 };
 

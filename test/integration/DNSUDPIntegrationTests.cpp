@@ -1,101 +1,14 @@
-// #include "runtime/Reactor.hpp"
-// #include "network/UDPSocket.hpp"
-// #include "dns_codec/DNSMessageCodec.hpp"
-// #include "resolver/DNSRequestHandler.hpp"
-// #include <catch2/catch_test_macros.hpp>
-// #include <optional>
-// #include <cstdint>
-// #include <chrono>
-// #include <poll.h>
-// #include <vector>
-// #include <span>
-
-// TEST_CASE("DNS server handles a DNS query over UDP", "[integration][dns][udp]")
-// {
-//     using namespace std::chrono_literals;
-//     resolver::DNSRequestHandler dnsHandler;
-
-//     runtime::Reactor reactor(
-//         "127.0.0.1",
-//         0,
-//         [&dnsHandler](
-//             std::span<const std::uint8_t> packet,
-//             const network::UDPEndpoint&
-//         ) -> std::optional<std::vector<std::uint8_t>>
-//         {
-//             const auto request =
-//                 dns_codec::decode_message(packet);
-
-//             const auto response =
-//                 dnsHandler.handle(request);
-
-//             return dns_codec::encode_message(response);
-//         }
-//     );
-
-//     network::UDPSocket client;
-//     client.bind("127.0.0.1", 0);
-
-//     DNSMessage request;
-
-//     request.header.id = 0xCAFE;
-//     request.header.recursion_desired = true;
-
-//     request.questions.emplace_back(
-//         DNSName("example.com"),
-//         DNSType::A,
-//         DNSClass::IN
-//     );
-
-//     const auto requestBytes = dns_codec::encode_message(request);
-
-//     REQUIRE(client.send(
-//         requestBytes,
-//         reactor.local_endpoint()
-//     ));
-
-//     const auto deadline = std::chrono::steady_clock::now() + 1s;
-
-//     std::optional<std::vector<std::uint8_t>> received_payload;
-//     network::UDPEndpoint sender{};
-
-//     while (std::chrono::steady_clock::now() < deadline) {
-//         (void)reactor.run_once(10);
-
-//         received_payload = client.receive(sender);
-
-//         if (received_payload.has_value()) {
-//             break;
-//         }
-//     }
-
-//     REQUIRE(received_payload.has_value());
-
-//     const auto response = dns_codec::decode_message(*received_payload);
-
-//     REQUIRE(response.header.id == 0xCAFE);
-//     REQUIRE(response.header.is_response);
-//     REQUIRE(response.header.response_code == 0);
-
-//     REQUIRE(response.header.recursion_desired);
-//     REQUIRE_FALSE(response.header.recursion_available);
-
-//     REQUIRE(response.questions.size() == 1);
-//     REQUIRE(response.questions[0].name == DNSName("example.com"));
-
-//     REQUIRE(response.answers.empty());
-// }
-
-
 #include "runtime/Reactor.hpp"
-#include "network/UDPSocket.hpp"
 #include "runtime/EventLoop.hpp"
+#include "network/UDPSocket.hpp"
+#include "resolver/Resolver.hpp"
 #include "dns_codec/DNSMessageCodec.hpp"
 #include "resolver/DNSRequestHandler.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <exception>
 #include <optional>
 #include <cstdint>
+#include <utility>
 #include <chrono>
 #include <thread>
 #include <vector>
@@ -122,8 +35,7 @@ public:
     {
     }
 
-    ~EventLoopRunner()
-    {
+    ~EventLoopRunner() {
         event_loop.stop();
 
         if (thread.joinable()) {
@@ -134,8 +46,7 @@ public:
     EventLoopRunner(const EventLoopRunner&) = delete;
     EventLoopRunner& operator=(const EventLoopRunner&) = delete;
 
-    void rethrow_if_failed() const
-    {
+    void rethrow_if_failed() const {
         std::exception_ptr captured_exception;
 
         {
@@ -155,29 +66,86 @@ private:
     std::thread thread;
 };
 
+class MockResolver final : public resolver::Resolver {
+public:
+    void async_resolve(DNSMessage _request, CompletionHandler _handler) override {
+        DNSMessage response;
+
+        response.header.id = _request.header.id;
+        response.header.is_response = true;
+        response.header.opcode = _request.header.opcode;
+        response.header.recursion_desired = _request.header.recursion_desired;
+        response.header.recursion_available = true;
+        response.header.response_code = 0;
+
+        response.questions = std::move(_request.questions);
+
+        _handler(std::move(response));
+    }
+};
+
+template <typename Predicate>
+bool wait_until(Predicate _predicate) {
+    const auto deadline =
+        std::chrono::steady_clock::now() + 1s;
+
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (_predicate()) {
+            return true;
+        }
+
+        std::this_thread::sleep_for(1ms);
+    }
+
+    return _predicate();
 }
 
-TEST_CASE("DNS server handles a DNS query over UDP", "[integration][dns][udp]")
-{
+}
+
+TEST_CASE("DNS server handles a DNS query over UDP", "[integration][dns][udp]") {
     runtime::EventLoop event_loop;
-    resolver::DNSRequestHandler dns_handler;
+
+    MockResolver mock_resolver;
+    resolver::DNSRequestHandler dns_handler(mock_resolver);
 
     runtime::Reactor reactor(
         event_loop,
         "127.0.0.1",
         0,
         [&dns_handler](
-            std::span<const std::uint8_t> packet,
-            const network::UDPEndpoint&
-        ) -> std::optional<std::vector<std::uint8_t>>
-        {
-            const auto request =
-                dns_codec::decode_message(packet);
+            std::span<const std::uint8_t> _packet,
+            const network::UDPEndpoint&,
+            runtime::DatagramCompletionHandler _completion
+        ) {
+            try {
+                auto request =
+                    dns_codec::decode_message(_packet);
 
-            const auto response =
-                dns_handler.handle(request);
-
-            return dns_codec::encode_message(response);
+                // dns_handler.async_handle(
+                //     std::move(request),
+                //     [_completion = std::move(_completion)](
+                //         DNSMessage _response
+                //     ) mutable {
+                //         _completion(
+                //             dns_codec::encode_message(_response)
+                //         );
+                //     }
+                // );
+                
+                dns_handler.async_handle(
+                    std::move(request),
+                    [_completion](
+                        DNSMessage _response
+                    ) mutable {
+                        _completion(
+                            dns_codec::encode_message(_response)
+                        );
+                    }
+                );
+            }
+            catch (...) {
+                _completion(std::nullopt);
+            }
         }
     );
 
@@ -205,35 +173,28 @@ TEST_CASE("DNS server handles a DNS query over UDP", "[integration][dns][udp]")
 
     EventLoopRunner runner(event_loop);
 
-    const auto deadline =
-        std::chrono::steady_clock::now() + 1s;
-
     std::optional<std::vector<std::uint8_t>> received_payload;
     network::UDPEndpoint sender{};
 
-    while (std::chrono::steady_clock::now() < deadline) {
+    REQUIRE(wait_until([&] {
         received_payload = client.receive(sender);
+        return received_payload.has_value();
+    }));
 
-        if (received_payload.has_value()) {
-            break;
-        }
-
-        std::this_thread::sleep_for(1ms);
-    }
-
-    REQUIRE(received_payload.has_value());
-
-    const auto response = dns_codec::decode_message(*received_payload);
+    const auto response =
+        dns_codec::decode_message(*received_payload);
 
     REQUIRE(response.header.id == 0xCAFE);
     REQUIRE(response.header.is_response);
     REQUIRE(response.header.response_code == 0);
 
     REQUIRE(response.header.recursion_desired);
-    REQUIRE_FALSE(response.header.recursion_available);
+    REQUIRE(response.header.recursion_available);
 
     REQUIRE(response.questions.size() == 1);
     REQUIRE(response.questions[0].name == DNSName("example.com"));
+    REQUIRE(response.questions[0].type == DNSType::A);
+    REQUIRE(response.questions[0].record_class == DNSClass::IN);
 
     REQUIRE(response.answers.empty());
 
