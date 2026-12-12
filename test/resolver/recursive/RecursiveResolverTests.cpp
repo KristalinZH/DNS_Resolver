@@ -420,7 +420,53 @@ TEST_CASE("RecursiveResolver returns NXDOMAIN from upstream", "[recursiveresolve
     REQUIRE(transport.pending_queries.empty());
 }
 
-TEST_CASE("RecursiveResolver returns SERVFAIL when referral has no usable glue", "[recursiveresolver]") {
+// TEST_CASE("RecursiveResolver returns SERVFAIL when referral has no usable glue", "[recursiveresolver]") {
+//     TemporaryFile root_hints_file(
+//         "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+//     );
+
+//     resolver::RootHints root_hints(root_hints_file.get_path());
+//     MockUpstreamTransport transport;
+
+//     resolver::RecursiveResolver resolver(transport, root_hints);
+
+//     const auto request = make_request();
+
+//     bool completed = false;
+//     DNSMessage received_response;
+
+//     resolver.async_resolve(
+//         request,
+//         [&](DNSMessage _response) {
+//             completed = true;
+//             received_response = std::move(_response);
+//         }
+//     );
+
+//     const auto query = transport.decode_next_query();
+
+//     DNSMessage referral = make_upstream_response(query);
+
+//     referral.authorities.push_back(
+//         make_ns_record(
+//             DNSName("com"),
+//             DNSName("a.gtld-servers.net")
+//         )
+//     );
+
+//     // No corresponding A glue record is provided.
+//     transport.respond_next(make_success(referral));
+
+//     REQUIRE(completed);
+//     REQUIRE(received_response.header.is_response);
+//     REQUIRE(received_response.header.response_code == 2);
+//     REQUIRE(received_response.header.id == request.header.id);
+//     REQUIRE(received_response.answers.empty());
+//     REQUIRE(transport.pending_queries.empty());
+//     REQUIRE(transport.call_count == 1);
+// }
+
+TEST_CASE("RecursiveResolver resolves nameserver address when referral has no glue", "[recursiveresolver]") {
     TemporaryFile root_hints_file(
         "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
     );
@@ -443,27 +489,121 @@ TEST_CASE("RecursiveResolver returns SERVFAIL when referral has no usable glue",
         }
     );
 
-    const auto query = transport.decode_next_query();
+    // 1. Root server refers the original query to the .com servers.
+    //    No glue address is provided for a.gtld-servers.net.
+    const auto original_query = transport.decode_next_query();
 
-    DNSMessage referral = make_upstream_response(query);
+    DNSMessage com_referral = make_upstream_response(original_query);
 
-    referral.authorities.push_back(
+    com_referral.authorities.push_back(
         make_ns_record(
             DNSName("com"),
             DNSName("a.gtld-servers.net")
         )
     );
 
-    // No corresponding A glue record is provided.
-    transport.respond_next(make_success(referral));
+    transport.respond_next(make_success(com_referral));
+
+    REQUIRE_FALSE(completed);
+    REQUIRE(transport.call_count == 2);
+
+    // 2. The resolver starts a separate lookup for the missing
+    //    nameserver address.
+    const auto nameserver_lookup = transport.decode_next_query();
+
+    REQUIRE(nameserver_lookup.questions.size() == 1);
+    REQUIRE(
+        nameserver_lookup.questions.front().name
+        == DNSName("a.gtld-servers.net")
+    );
+    REQUIRE(
+        nameserver_lookup.questions.front().type == DNSType::A
+    );
+
+    // 3. The root server refers the nameserver lookup to .net.
+    //    This referral contains glue for a.gtld-servers.net.
+    DNSMessage net_referral = make_upstream_response(nameserver_lookup);
+
+    net_referral.authorities.push_back(
+        make_ns_record(
+            DNSName("net"),
+            DNSName("a.gtld-servers.net")
+        )
+    );
+
+    net_referral.additionals.push_back(
+        DNSResourceRecord{
+            DNSName("a.gtld-servers.net"),
+            DNSType::A,
+            DNSClass::IN,
+            300,
+            {192, 0, 2, 2}
+        }
+    );
+
+    transport.respond_next(make_success(net_referral));
+
+    REQUIRE_FALSE(completed);
+    REQUIRE(transport.call_count == 3);
+
+    // 4. The .net server returns the actual address of
+    //    a.gtld-servers.net.
+    const auto authoritative_nameserver_query =
+        transport.decode_next_query();
+
+    REQUIRE(
+        authoritative_nameserver_query.questions.front().name
+        == DNSName("a.gtld-servers.net")
+    );
+    REQUIRE(
+        authoritative_nameserver_query.questions.front().type
+        == DNSType::A
+    );
+
+    DNSMessage nameserver_answer =
+        make_upstream_response(authoritative_nameserver_query);
+
+    nameserver_answer.answers.push_back(
+        DNSResourceRecord{
+            DNSName("a.gtld-servers.net"),
+            DNSType::A,
+            DNSClass::IN,
+            300,
+            {192, 0, 2, 53}
+        }
+    );
+
+    transport.respond_next(make_success(nameserver_answer));
+
+    REQUIRE_FALSE(completed);
+    REQUIRE(transport.call_count == 4);
+
+    // 5. The resolver continues the original query using the
+    //    address it has just discovered.
+    const auto final_query = transport.decode_next_query();
+
+    REQUIRE(final_query.questions.size() == 1);
+    REQUIRE(
+        final_query.questions.front().name
+        == request.questions.front().name
+    );
+    REQUIRE(
+        final_query.questions.front().type
+        == request.questions.front().type
+    );
+
+    // 6. The authoritative server returns the final answer.
+    transport.respond_next(
+        make_success(make_final_response(final_query))
+    );
 
     REQUIRE(completed);
     REQUIRE(received_response.header.is_response);
-    REQUIRE(received_response.header.response_code == 2);
+    REQUIRE(received_response.header.response_code == 0);
     REQUIRE(received_response.header.id == request.header.id);
-    REQUIRE(received_response.answers.empty());
+    REQUIRE(received_response.answers.size() == 1);
     REQUIRE(transport.pending_queries.empty());
-    REQUIRE(transport.call_count == 1);
+    REQUIRE(transport.call_count == 4);
 }
 
 TEST_CASE("RecursiveResolver returns SERVFAIL when iteration limit is reached", "[recursiveresolver]") {

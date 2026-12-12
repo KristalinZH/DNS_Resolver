@@ -2,14 +2,15 @@
 #include "dns_codec/DNSMessageCodec.hpp"
 #include "dns_codec/DNSNameCodec.hpp"
 #include <arpa/inet.h>
+#include <functional>
 #include <stdexcept>
 #include <algorithm>
 #include <optional>
+#include <cstdint>
 #include <utility>
-#include <vector>
-#include <string>
 #include <memory>
-
+#include <string>
+#include <vector>
 
 namespace resolver {
 
@@ -17,7 +18,9 @@ namespace {
 
 using EndpointList = std::vector<DNSUpstreamEndpoint>;
 
-bool same_endpoint( const DNSUpstreamEndpoint& _left, const DNSUpstreamEndpoint& _right) {
+constexpr std::size_t MAX_NS_RESOLUTION_DEPTH = 8;
+
+bool same_endpoint(const DNSUpstreamEndpoint& _left, const DNSUpstreamEndpoint& _right) {
     return _left.address == _right.address && _left.port == _right.port;
 }
 
@@ -41,8 +44,7 @@ DNSMessage make_servfail_response(const DNSMessage& _request) {
     response.header.id = _request.header.id;
     response.header.is_response = true;
     response.header.opcode = _request.header.opcode;
-    response.header.recursion_desired =
-        _request.header.recursion_desired;
+    response.header.recursion_desired = _request.header.recursion_desired;
     response.header.recursion_available = true;
     response.header.response_code = 2;
 
@@ -70,7 +72,7 @@ std::optional<DNSName> decode_cname_target(const DNSResourceRecord& _record) {
 }
 
 bool is_matching_response(const DNSMessage& _response, const DNSMessage& _request) {
-    if (! _response.header.is_response) {
+    if (!_response.header.is_response) {
         return false;
     }
 
@@ -86,9 +88,7 @@ bool is_matching_response(const DNSMessage& _response, const DNSMessage& _reques
         const DNSQuestion& expected = _request.questions[i];
         const DNSQuestion& actual = _response.questions[i];
 
-        if (actual.name != expected.name
-            || actual.type != expected.type
-            || actual.record_class != expected.record_class) {
+        if (actual.name != expected.name || actual.type != expected.type || actual.record_class != expected.record_class) {
             return false;
         }
     }
@@ -96,20 +96,24 @@ bool is_matching_response(const DNSMessage& _response, const DNSMessage& _reques
     return true;
 }
 
-EndpointList find_referral_endpoints(const DNSMessage& _response, const DNSName& _question_name, const DNSName& _current_zone) {
-    EndpointList endpoints;
+struct ReferralInfo {
+    DNSName zone;
+    std::vector<DNSName> name_servers;
+    EndpointList glue_endpoints;
+    std::vector<DNSName> name_servers_without_glue;
+};
 
+std::optional<ReferralInfo> find_referral_info(const DNSMessage& _response, const DNSName& _question_name, const DNSName& _current_zone) {
     const DNSResourceRecord* best_referral = nullptr;
     std::size_t best_zone_depth = _current_zone.label_count();
 
     // Find the most specific NS referral that contains the question name.
     for (const DNSResourceRecord& record : _response.authorities) {
-        if (record.type != DNSType::NS
-            || record.record_class != DNSClass::IN) {
+        if (record.type != DNSType::NS || record.record_class != DNSClass::IN) {
             continue;
         }
 
-        if (! _question_name.is_subdomain_of(record.name)) {
+        if (!_question_name.is_subdomain_of(record.name)) {
             continue;
         }
 
@@ -125,17 +129,14 @@ EndpointList find_referral_endpoints(const DNSMessage& _response, const DNSName&
     }
 
     if (best_referral == nullptr) {
-        return endpoints;
+        return std::nullopt;
     }
 
-    const DNSName referral_zone = best_referral->name;
-    std::vector<DNSName> name_servers;
+    ReferralInfo info{best_referral->name, {}, {}, {}};
 
     // Collect all NS targets for the selected zone.
     for (const DNSResourceRecord& record : _response.authorities) {
-        if (record.type != DNSType::NS
-            || record.record_class != DNSClass::IN
-            || record.name != referral_zone) {
+        if (record.type != DNSType::NS || record.record_class != DNSClass::IN || record.name != info.zone) {
             continue;
         }
 
@@ -147,53 +148,105 @@ EndpointList find_referral_endpoints(const DNSMessage& _response, const DNSName&
             }
 
             const auto existing = std::find(
-                name_servers.begin(),
-                name_servers.end(),
+                info.name_servers.begin(),
+                info.name_servers.end(),
                 decoded.name
             );
 
-            if (existing == name_servers.end()) {
-                name_servers.push_back(decoded.name);
+            if (existing == info.name_servers.end()) {
+                info.name_servers.push_back(decoded.name);
             }
         } catch (const std::exception&) {
             // Ignore malformed NS records.
         }
     }
 
-    // Use IPv4 A glue records for now. IPv6 transport support can be
-    // added later without changing the resolver's public interface.
-    for (const DNSResourceRecord& record : _response.additionals) {
-        if (record.type != DNSType::A
-            || record.record_class != DNSClass::IN
-            || record.rdata.size() != 4) {
+    // Collect IPv4 and IPv6 glue records matching the NS names.
+    for (const DNSName& name_server : info.name_servers) {
+        bool has_glue = false;
+
+        for (const DNSResourceRecord& record : _response.additionals) {
+            if (record.name != name_server || record.record_class != DNSClass::IN) {
+                continue;
+            }
+
+            if (record.type == DNSType::A && record.rdata.size() == 4) {
+                char address_buffer[INET_ADDRSTRLEN]{};
+
+                if (inet_ntop(AF_INET, record.rdata.data(), address_buffer, sizeof(address_buffer)) == nullptr) {
+                    continue;
+                }
+
+                add_unique_endpoint(
+                    info.glue_endpoints,
+                    DNSUpstreamEndpoint{address_buffer, 53}
+                );
+
+                has_glue = true;
+            } else if (record.type == DNSType::AAAA && record.rdata.size() == 16) {
+                char address_buffer[INET6_ADDRSTRLEN]{};
+
+                if (inet_ntop(
+                        AF_INET6,
+                        record.rdata.data(),
+                        address_buffer,
+                        sizeof(address_buffer)
+                    ) == nullptr) {
+                    continue;
+                }
+
+                add_unique_endpoint(
+                    info.glue_endpoints,
+                    DNSUpstreamEndpoint{address_buffer, 53}
+                );
+
+                has_glue = true;
+            }
+        }
+
+        if (!has_glue) {
+            info.name_servers_without_glue.push_back(name_server);
+        }
+    }
+    return info;
+}
+
+EndpointList extract_address_records(const DNSMessage& _response, DNSType _type) {
+    EndpointList endpoints;
+
+    for (const DNSResourceRecord& record : _response.answers) {
+        if (record.type != _type || record.record_class != DNSClass::IN) {
             continue;
         }
 
-        const auto matching_name_server = std::find(
-            name_servers.begin(),
-            name_servers.end(),
-            record.name
-        );
+        if (_type == DNSType::A && record.rdata.size() == 4) {
+            char address_buffer[INET_ADDRSTRLEN]{};
 
-        if (matching_name_server == name_servers.end()) {
-            continue;
+            if (inet_ntop(AF_INET, record.rdata.data(), address_buffer, sizeof(address_buffer)) == nullptr) {
+                continue;
+            }
+
+            add_unique_endpoint(
+                endpoints,
+                DNSUpstreamEndpoint{address_buffer, 53}
+            );
+        } else if (_type == DNSType::AAAA && record.rdata.size() == 16) {
+            char address_buffer[INET6_ADDRSTRLEN]{};
+
+            if (inet_ntop(
+                    AF_INET6,
+                    record.rdata.data(),
+                    address_buffer,
+                    sizeof(address_buffer)
+                ) == nullptr) {
+                continue;
+            }
+
+            add_unique_endpoint(
+                endpoints,
+                DNSUpstreamEndpoint{address_buffer, 53}
+            );
         }
-
-        char address_buffer[INET_ADDRSTRLEN]{};
-
-        if (inet_ntop(
-                AF_INET,
-                record.rdata.data(),
-                address_buffer,
-                sizeof(address_buffer)
-            ) == nullptr) {
-            continue;
-        }
-
-        add_unique_endpoint(
-            endpoints,
-            DNSUpstreamEndpoint{address_buffer, 53}
-        );
     }
 
     return endpoints;
@@ -202,20 +255,26 @@ EndpointList find_referral_endpoints(const DNSMessage& _response, const DNSName&
 class ResolutionState final
     : public std::enable_shared_from_this<ResolutionState> {
 public:
+    using SharedIterationCounter = std::shared_ptr<std::size_t>;
+
     ResolutionState(
         UpstreamTransport& _transport,
         const RootHints& _root_hints,
         std::size_t _max_iterations,
+        SharedIterationCounter _shared_iterations,
+        std::size_t _resolution_depth,
         DNSMessage _request,
         Resolver::CompletionHandler _handler
     )
         : transport(_transport),
-        root_hints(_root_hints),
-        max_iterations(_max_iterations),
-        request(std::move(_request)),
-        handler(std::move(_handler)),
-        current_zone("."),
-        current_name(request.questions.front().name)
+          root_hints(_root_hints),
+          max_iterations(_max_iterations),
+          shared_iterations(std::move(_shared_iterations)),
+          resolution_depth(_resolution_depth),
+          request(std::move(_request)),
+          handler(std::move(_handler)),
+          current_zone("."),
+          current_name(request.questions.front().name)
     {
         visited_names.push_back(current_name);
     }
@@ -236,12 +295,7 @@ private:
             return;
         }
 
-        if (iterations >= max_iterations) {
-            finish_servfail();
-            return;
-        }
-
-        if (_endpoints.empty()) {
+        if (*shared_iterations >= max_iterations || _endpoints.empty()) {
             finish_servfail();
             return;
         }
@@ -258,12 +312,13 @@ private:
             return;
         }
 
-        if (iterations >= max_iterations || current_endpoint_index >= current_endpoints.size()) {
+        if (*shared_iterations >= max_iterations || current_endpoint_index >= current_endpoints.size()) {
             finish_servfail();
             return;
         }
 
-        const DNSUpstreamEndpoint endpoint = current_endpoints[current_endpoint_index++];
+        const DNSUpstreamEndpoint endpoint =
+            current_endpoints[current_endpoint_index++];
 
         DNSMessage query = request;
         query.questions.front().name = current_name;
@@ -284,7 +339,7 @@ private:
             return;
         }
 
-        ++iterations;
+        ++(*shared_iterations);
 
         auto self = shared_from_this();
 
@@ -323,7 +378,7 @@ private:
         DNSMessage expected_query = request;
         expected_query.questions.front().name = current_name;
 
-        if (! is_matching_response(response, expected_query)) {
+        if (!is_matching_response(response, expected_query)) {
             try_next_endpoint();
             return;
         }
@@ -337,7 +392,8 @@ private:
         const DNSQuestion& original_question = request.questions.front();
 
         // If the requested record type is CNAME, return it directly.
-        if (original_question.type == DNSType::CNAME && ! response.answers.empty()) {
+        if (original_question.type == DNSType::CNAME
+            && !response.answers.empty()) {
             finish_with_response(std::move(response));
             return;
         }
@@ -372,7 +428,7 @@ private:
         if (cname_record != response.answers.end()) {
             const auto target = decode_cname_target(*cname_record);
 
-            if (! target.has_value()) {
+            if (!target.has_value()) {
                 finish_servfail();
                 return;
             }
@@ -411,25 +467,168 @@ private:
             return;
         }
 
-        EndpointList referral_endpoints = find_referral_endpoints(
+        const auto referral = find_referral_info(
             response,
             current_name,
             current_zone
         );
 
-        if (referral_endpoints.empty()) {
+        if (!referral.has_value()) {
             finish_servfail();
             return;
         }
 
-        const DNSName next_zone = find_referral_zone(response);
-
-        if (next_zone.label_count() <= current_zone.label_count()) {
+        if (referral->zone.label_count() <= current_zone.label_count()) {
             finish_servfail();
             return;
         }
 
-        try_endpoints(std::move(referral_endpoints), next_zone);
+        if (referral->name_servers.empty()) {
+            finish_servfail();
+            return;
+        }
+
+        resolve_referral_endpoints(*referral);
+    }
+
+    void resolve_referral_endpoints(const ReferralInfo& _referral) {
+        if (completed) {
+            return;
+        }
+
+        pending_referral_zone = _referral.zone;
+        resolved_referral_endpoints = _referral.glue_endpoints;
+
+        // Only NS names without glue require additional resolution.
+        pending_name_servers = _referral.name_servers_without_glue;
+        pending_name_server_index = 0;
+
+        // All name servers already have usable glue addresses.
+        if (pending_name_servers.empty()) {
+            if (resolved_referral_endpoints.empty()) {
+                finish_servfail();
+                return;
+            }
+
+            try_endpoints(
+                std::move(resolved_referral_endpoints),
+                pending_referral_zone
+            );
+            return;
+        }
+
+        if (resolution_depth >= MAX_NS_RESOLUTION_DEPTH) {
+            finish_servfail();
+            return;
+        }
+
+        // Resolve missing NS addresses while preserving the glue
+        // addresses that were already collected.
+        resolve_next_nameserver();
+    }
+    void resolve_next_nameserver() {
+        if (completed) {
+            return;
+        }
+
+        if (pending_name_server_index >= pending_name_servers.size()) {
+            if (resolved_referral_endpoints.empty()) {
+                finish_servfail();
+                return;
+            }
+
+            try_endpoints(
+                std::move(resolved_referral_endpoints),
+                pending_referral_zone
+            );
+            return;
+        }
+
+        const DNSName name_server =
+            pending_name_servers[pending_name_server_index++];
+
+        auto self = shared_from_this();
+
+        lookup_nameserver_address(
+            name_server,
+            DNSType::A,
+            [self, name_server](EndpointList _endpoints) {
+                if (self->completed) {
+                    return;
+                }
+
+                if (!_endpoints.empty()) {
+                    for (auto& endpoint : _endpoints) {
+                        add_unique_endpoint(
+                            self->resolved_referral_endpoints,
+                            std::move(endpoint)
+                        );
+                    }
+
+                    self->resolve_next_nameserver();
+                    return;
+                }
+
+                self->lookup_nameserver_address(
+                    name_server,
+                    DNSType::AAAA,
+                    [self](EndpointList _ipv6_endpoints) {
+                        if (self->completed) {
+                            return;
+                        }
+
+                        for (auto& endpoint : _ipv6_endpoints) {
+                            add_unique_endpoint(
+                                self->resolved_referral_endpoints,
+                                std::move(endpoint)
+                            );
+                        }
+
+                        self->resolve_next_nameserver();
+                    }
+                );
+            }
+        );
+    }
+
+    void lookup_nameserver_address(const DNSName& _name_server, DNSType _type, std::function<void(EndpointList)> _handler) {
+        if (completed) {
+            return;
+        }
+
+        if (*shared_iterations >= max_iterations
+            || resolution_depth >= MAX_NS_RESOLUTION_DEPTH) {
+            _handler({});
+            return;
+        }
+
+        DNSMessage lookup_request;
+        lookup_request.header.recursion_desired = false;
+
+        lookup_request.questions.emplace_back(
+            _name_server,
+            _type,
+            DNSClass::IN
+        );
+
+        auto child_state = std::make_shared<ResolutionState>(
+            transport,
+            root_hints,
+            max_iterations,
+            shared_iterations,
+            resolution_depth + 1,
+            std::move(lookup_request),
+            [_handler = std::move(_handler), _type](DNSMessage _response) mutable {
+                if (_response.header.response_code != 0) {
+                    _handler({});
+                    return;
+                }
+
+                _handler(extract_address_records(_response, _type));
+            }
+        );
+
+        child_state->start();
     }
 
     DNSName find_referral_zone(const DNSMessage& _response) const {
@@ -439,7 +638,9 @@ private:
         std::size_t best_zone_depth = current_zone.label_count();
 
         for (const DNSResourceRecord& record : _response.authorities) {
-            if (record.type != DNSType::NS || record.record_class != DNSClass::IN || ! question_name.is_subdomain_of(record.name)) {
+            if (record.type != DNSType::NS
+                || record.record_class != DNSClass::IN
+                || !question_name.is_subdomain_of(record.name)) {
                 continue;
             }
 
@@ -468,7 +669,7 @@ private:
         // The client must receive its original question, not the CNAME target.
         _response.questions = request.questions;
 
-        if (! accumulated_answers.empty()) {
+        if (!accumulated_answers.empty()) {
             accumulated_answers.insert(
                 accumulated_answers.end(),
                 _response.answers.begin(),
@@ -480,7 +681,8 @@ private:
 
         _response.header.id = request.header.id;
         _response.header.is_response = true;
-        _response.header.recursion_desired = request.header.recursion_desired;
+        _response.header.recursion_desired =
+            request.header.recursion_desired;
         _response.header.recursion_available = true;
 
         // This resolver does not perform DNSSEC validation.
@@ -510,27 +712,36 @@ private:
     UpstreamTransport& transport;
     const RootHints& root_hints;
     std::size_t max_iterations;
+    SharedIterationCounter shared_iterations;
+    std::size_t resolution_depth;
 
     DNSMessage request;
     Resolver::CompletionHandler handler;
 
     DNSName current_zone;
     DNSName current_name;
+
     std::vector<DNSResourceRecord> accumulated_answers;
     std::vector<DNSName> visited_names;
+
     EndpointList current_endpoints;
     std::size_t current_endpoint_index{0};
-    std::size_t iterations{0};
+
+    DNSName pending_referral_zone{"."};
+    std::vector<DNSName> pending_name_servers;
+    std::size_t pending_name_server_index{0};
+    EndpointList resolved_referral_endpoints;
 
     bool completed{false};
 };
 
 }
 
-RecursiveResolver::RecursiveResolver(UpstreamTransport& _transport, const RootHints& _root_hints, std::size_t _max_iterations)
+RecursiveResolver::RecursiveResolver( UpstreamTransport& _transport, const RootHints& _root_hints, std::size_t _max_iterations)
     : transport(_transport),
       root_hints(_root_hints),
-      max_iterations(_max_iterations) {
+      max_iterations(_max_iterations)
+{
     if (max_iterations == 0) {
         throw std::invalid_argument(
             "RecursiveResolver max_iterations must be greater than zero"
@@ -545,7 +756,7 @@ RecursiveResolver::RecursiveResolver(UpstreamTransport& _transport, const RootHi
 }
 
 void RecursiveResolver::async_resolve(DNSMessage _request, CompletionHandler _handler) {
-    if (! _handler) {
+    if (!_handler) {
         throw std::invalid_argument(
             "RecursiveResolver completion handler must not be empty"
         );
@@ -557,10 +768,14 @@ void RecursiveResolver::async_resolve(DNSMessage _request, CompletionHandler _ha
         return;
     }
 
+    auto shared_iterations = std::make_shared<std::size_t>(0);
+
     auto state = std::make_shared<ResolutionState>(
         transport,
         root_hints,
         max_iterations,
+        std::move(shared_iterations),
+        0,
         std::move(_request),
         std::move(_handler)
     );

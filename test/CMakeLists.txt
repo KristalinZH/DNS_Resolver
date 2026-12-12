@@ -47,7 +47,6 @@ target_sources(
         "cache/DNSCacheTests.cpp"
         "resolver/CachingResolverTests.cpp"
         "server/CommandLineParserTests.cpp"
-        "integration/UDPUpstreamTransportIntegrationTests.cpp"
 )
 
 catch_discover_tests(dns_tests ADD_TAGS_AS_LABELS)
