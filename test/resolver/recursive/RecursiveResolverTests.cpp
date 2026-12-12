@@ -1031,3 +1031,89 @@ TEST_CASE("RecursiveResolver directly returns a CNAME record when requested", "[
     REQUIRE(transport.call_count == 1);
     REQUIRE(transport.pending_queries.empty());
 }
+
+
+TEST_CASE("RecursiveResolver returns FORMERR when request has no questions", "[recursiveresolver]") {
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver resolver(transport, root_hints);
+
+    auto request = make_request();
+    request.questions.clear();
+
+    bool completed = false;
+    DNSMessage received_response;
+
+    resolver.async_resolve(
+        request,
+        [&](DNSMessage _response) {
+            completed = true;
+            received_response = std::move(_response);
+        }
+    );
+
+    REQUIRE(completed);
+    REQUIRE(received_response.header.is_response);
+    REQUIRE(received_response.header.id == request.header.id);
+    REQUIRE(received_response.header.response_code == 1);
+    REQUIRE(received_response.header.recursion_available);
+    REQUIRE(received_response.questions.empty());
+
+    REQUIRE(transport.call_count == 0);
+    REQUIRE(transport.pending_queries.empty());
+}
+
+TEST_CASE("RecursiveResolver returns FORMERR when request has multiple questions", "[recursiveresolver]") {
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver resolver(transport, root_hints);
+
+    auto request = make_request();
+
+    request.questions.emplace_back(
+        DNSName("example.org"),
+        DNSType::AAAA,
+        DNSClass::IN
+    );
+
+    request.questions.emplace_back(
+        DNSName("example.net"),
+        DNSType::MX,
+        DNSClass::IN
+    );
+
+    bool completed = false;
+    DNSMessage received_response;
+
+    resolver.async_resolve(
+        request,
+        [&](DNSMessage _response) {
+            completed = true;
+            received_response = std::move(_response);
+        }
+    );
+
+    REQUIRE(completed);
+    REQUIRE(received_response.header.is_response);
+    REQUIRE(received_response.header.id == request.header.id);
+    REQUIRE(received_response.header.response_code == 1);
+    REQUIRE(received_response.header.recursion_available);
+
+    REQUIRE(received_response.questions.size() == 3);
+    REQUIRE(received_response.questions[0].name == DNSName("www.example.com"));
+    REQUIRE(received_response.questions[1].name == DNSName("example.org"));
+    REQUIRE(received_response.questions[2].name == DNSName("example.net"));
+
+    REQUIRE(transport.call_count == 0);
+    REQUIRE(transport.pending_queries.empty());
+}

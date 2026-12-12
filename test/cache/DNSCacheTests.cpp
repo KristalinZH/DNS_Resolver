@@ -358,3 +358,59 @@ TEST_CASE("DNSCache updates an existing entry", "[dnscache]") {
     REQUIRE(result->answers[0].rdata ==
         std::vector<std::uint8_t>{203, 0, 113, 20});
 }
+
+TEST_CASE("DNSCache treats DNS names as case-insensitive", "[dnscache]") {
+    resolver::DNSCache cache;
+
+    const auto original_question = make_question("Example.COM");
+    const auto lowercase_question = make_question("example.com");
+
+    cache.put(
+        original_question,
+        make_response(original_question)
+    );
+
+    const auto result = cache.get(lowercase_question);
+
+    REQUIRE(result.has_value());
+    REQUIRE(result->answers.size() == 1);
+    REQUIRE(cache.size() == 1);
+
+    cache.clear();
+
+    cache.put(
+        lowercase_question,
+        make_response(lowercase_question)
+    );
+
+    const auto reverse_result = cache.get(original_question);
+
+    REQUIRE(reverse_result.has_value());
+    REQUIRE(reverse_result->answers.size() == 1);
+    REQUIRE(cache.size() == 1);
+}
+
+TEST_CASE("DNSCache distinguishes questions by DNS class", "[dnscache]") {
+    resolver::DNSCache cache;
+
+    const DNSQuestion in_question(
+        DNSName("example.com"),
+        DNSType::A,
+        DNSClass::IN
+    );
+
+    const DNSQuestion ch_question(
+        DNSName("example.com"),
+        DNSType::A,
+        DNSClass::CH
+    );
+
+    cache.put(
+        in_question,
+        make_response(in_question)
+    );
+
+    REQUIRE(cache.get(in_question).has_value());
+    REQUIRE_FALSE(cache.get(ch_question).has_value());
+    REQUIRE(cache.size() == 1);
+}

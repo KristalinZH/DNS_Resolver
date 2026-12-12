@@ -763,7 +763,15 @@ void RecursiveResolver::async_resolve(DNSMessage _request, CompletionHandler _ha
     }
 
     if (_request.questions.size() != 1) {
-        DNSMessage response = make_servfail_response(_request);
+        DNSMessage response;
+        response.header.id = _request.header.id;
+        response.header.is_response = true;
+        response.header.opcode = _request.header.opcode;
+        response.header.recursion_desired = _request.header.recursion_desired;
+        response.header.recursion_available = true;
+        response.header.response_code = 1;
+        response.questions = _request.questions;
+
         _handler(std::move(response));
         return;
     }

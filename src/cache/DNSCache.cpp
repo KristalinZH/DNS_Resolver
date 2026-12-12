@@ -1,6 +1,7 @@
 #include "cache/DNSCache.hpp"
 #include <functional>
 #include <algorithm>
+#include <cstdint>
 #include <chrono>
 #include <string>
 
@@ -9,13 +10,25 @@ namespace resolver {
 DNSCache::DNSCache(std::size_t _max_entries) : max_entries(_max_entries) {}
 
 bool DNSCache::CacheKey::operator==(const CacheKey& _other) const {
-    return name == _other.name && type == _other.type && record_class == _other.record_class;
+    return name == _other.name &&
+           type == _other.type &&
+           record_class == _other.record_class;
 }
 
 std::size_t DNSCache::CacheKeyHash::operator()(const CacheKey& _key) const {
-    std::size_t result = std::hash<std::string>{}(
-        _key.name.to_string()
-    );
+    std::string normalized_name = _key.name.to_string();
+
+    // DNS names are case-insensitive.
+    // Normalize ASCII uppercase letters before hashing.
+    for (char& character : normalized_name) {
+        const auto value = static_cast<unsigned char>(character);
+
+        if (value >= 'A' && value <= 'Z') {
+            character = static_cast<char>(value + ('a' - 'A'));
+        }
+    }
+
+    std::size_t result = std::hash<std::string>{}(normalized_name);
 
     const auto combine = [&result](std::size_t _value) {
         result ^= _value +
