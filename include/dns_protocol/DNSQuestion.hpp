@@ -9,11 +9,7 @@ struct DNSQuestion {
     DNSType type;
     DNSClass record_class;
 
-    DNSQuestion(
-        DNSName name,
-        DNSType type,
-        DNSClass record_class
-    );
+    DNSQuestion(DNSName name, DNSType type, DNSClass record_class);
 };
 
 #endif

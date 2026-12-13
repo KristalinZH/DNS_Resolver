@@ -17,8 +17,7 @@ DNSMessage make_servfail(const DNSMessage& _request) {
     response.header.id = _request.header.id;
     response.header.is_response = true;
     response.header.opcode = _request.header.opcode;
-    response.header.recursion_desired =
-        _request.header.recursion_desired;
+    response.header.recursion_desired = _request.header.recursion_desired;
     response.header.recursion_available = true;
     response.header.response_code = RCODE_SERVFAIL;
 
@@ -56,10 +55,7 @@ struct CompletionState {
     std::mutex mutex;
     bool completed{false};
 
-    CompletionState(DNSMessage _request, resolver::Resolver::CompletionHandler _handler)
-        : request(std::move(_request)),
-          handler(std::move(_handler)) {
-    }
+    CompletionState(DNSMessage _request, resolver::Resolver::CompletionHandler _handler) : request(std::move(_request)), handler(std::move(_handler)) {}
 
     void complete(DNSMessage _response) {
         resolver::Resolver::CompletionHandler callback;
@@ -112,10 +108,7 @@ void ForwardingResolver::async_resolve(DNSMessage _request, CompletionHandler _h
 
     // Keep the original request and callback in shared state.
     // Both the transport callback and the catch block can access it.
-    auto state = std::make_shared<CompletionState>(
-        std::move(_request),
-        std::move(_handler)
-    );
+    auto state = std::make_shared<CompletionState>(std::move(_request), std::move(_handler));
 
     std::vector<std::uint8_t> query;
 
@@ -138,9 +131,7 @@ void ForwardingResolver::async_resolve(DNSMessage _request, CompletionHandler _h
         try {
             response = dns_codec::decode_message(_result.response);
 
-            if (!response.header.is_response ||
-                response.header.opcode != state->request.header.opcode ||
-                !questions_match(state->request, response)) {
+            if (!response.header.is_response || response.header.opcode != state->request.header.opcode || !questions_match(state->request, response)) {
 
                 state->complete(make_servfail(state->request));
                 return;
@@ -155,8 +146,7 @@ void ForwardingResolver::async_resolve(DNSMessage _request, CompletionHandler _h
         response.header.id = request_id;
 
         // Preserve the client's recursion request.
-        response.header.recursion_desired =
-            state->request.header.recursion_desired;
+        response.header.recursion_desired = state->request.header.recursion_desired;
 
         // This resolver offers recursion through its upstream server.
         response.header.recursion_available = true;
@@ -165,11 +155,7 @@ void ForwardingResolver::async_resolve(DNSMessage _request, CompletionHandler _h
     };
 
     try {
-        transport.async_query(
-            upstream,
-            std::move(query),
-            std::move(completion)
-        );
+        transport.async_query(upstream, std::move(query), std::move(completion));
     }
     catch (...) {
         // If the transport throws synchronously, report SERVFAIL.

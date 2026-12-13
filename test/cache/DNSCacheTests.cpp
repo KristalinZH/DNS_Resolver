@@ -1,4 +1,3 @@
-
 #include "cache/DNSCache.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
@@ -31,6 +30,75 @@ DNSMessage make_response(const DNSQuestion& _question, std::uint32_t _ttl = 60) 
         _ttl,
         {203, 0, 113, 10}
     });
+
+    return response;
+}
+
+DNSResourceRecord make_soa_record(
+    const DNSName& zone,
+    std::uint32_t ttl,
+    std::uint32_t minimum)
+{
+    std::vector<std::uint8_t> rdata;
+
+    // MNAME: ns1.example.com.
+    const std::vector<std::uint8_t> mname{
+        3, 'n', 's', '1',
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm',
+        0
+    };
+
+    // RNAME: hostmaster.example.com.
+    const std::vector<std::uint8_t> rname{
+        10, 'h', 'o', 's', 't', 'm', 'a', 's', 't', 'e', 'r',
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm',
+        0
+    };
+
+    rdata.insert(rdata.end(), mname.begin(), mname.end());
+    rdata.insert(rdata.end(), rname.begin(), rname.end());
+
+    const auto append_u32 = [&rdata](std::uint32_t value) {
+        rdata.push_back(static_cast<std::uint8_t>(value >> 24));
+        rdata.push_back(static_cast<std::uint8_t>(value >> 16));
+        rdata.push_back(static_cast<std::uint8_t>(value >> 8));
+        rdata.push_back(static_cast<std::uint8_t>(value));
+    };
+
+    append_u32(1);       // SERIAL
+    append_u32(3600);    // REFRESH
+    append_u32(600);     // RETRY
+    append_u32(86400);   // EXPIRE
+    append_u32(minimum); // MINIMUM
+
+    return DNSResourceRecord{
+        zone,
+        DNSType::SOA,
+        DNSClass::IN,
+        ttl,
+        std::move(rdata)
+    };
+}
+
+DNSMessage make_negative_response(
+    const DNSQuestion& question,
+    std::uint8_t response_code,
+    std::uint32_t soa_ttl,
+    std::uint32_t soa_minimum)
+{
+    DNSMessage response;
+    response.header.is_response = true;
+    response.header.response_code = response_code;
+    response.questions.push_back(question);
+    response.authorities.push_back(
+        make_soa_record(
+            DNSName("example.com"),
+            soa_ttl,
+            soa_minimum
+        )
+    );
 
     return response;
 }
@@ -413,4 +481,192 @@ TEST_CASE("DNSCache distinguishes questions by DNS class", "[dnscache]") {
     REQUIRE(cache.get(in_question).has_value());
     REQUIRE_FALSE(cache.get(ch_question).has_value());
     REQUIRE(cache.size() == 1);
+}
+
+TEST_CASE("DNSCache caches NXDOMAIN across query types", "[dnscache]")
+{
+    resolver::DNSCache cache;
+
+    const DNSQuestion a_question{
+        DNSName("missing.example.com"),
+        DNSType::A,
+        DNSClass::IN
+    };
+
+    const DNSQuestion mx_question{
+        DNSName("missing.example.com"),
+        DNSType::MX,
+        DNSClass::IN
+    };
+
+    const DNSMessage response =
+        make_negative_response(a_question, 3, 300, 120);
+
+    cache.put(a_question, response);
+
+    const auto cached_a = cache.get(a_question);
+    const auto cached_mx = cache.get(mx_question);
+
+    REQUIRE(cached_a.has_value());
+    REQUIRE(cached_mx.has_value());
+    CHECK(cached_a->header.response_code == 3);
+    CHECK(cached_mx->header.response_code == 3);
+}
+
+TEST_CASE("DNSCache caches NODATA only for matching query type", "[dnscache]")
+{
+    resolver::DNSCache cache;
+
+    const DNSQuestion a_question{
+        DNSName("empty.example.com"),
+        DNSType::A,
+        DNSClass::IN
+    };
+
+    const DNSQuestion mx_question{
+        DNSName("empty.example.com"),
+        DNSType::MX,
+        DNSClass::IN
+    };
+
+    const DNSMessage response =
+        make_negative_response(a_question, 0, 300, 120);
+
+    cache.put(a_question, response);
+
+    CHECK(cache.get(a_question).has_value());
+    CHECK_FALSE(cache.get(mx_question).has_value());
+}
+
+TEST_CASE("DNSCache uses minimum of SOA TTL and SOA MINIMUM", "[dnscache]")
+{
+    resolver::DNSCache cache;
+
+    const DNSQuestion question{
+        DNSName("missing.example.com"),
+        DNSType::A,
+        DNSClass::IN
+    };
+
+    const DNSMessage response =
+        make_negative_response(question, 3, 300, 120);
+
+    cache.put(question, response);
+
+    auto cached = cache.get(question);
+    REQUIRE(cached.has_value());
+
+    const auto& soa = cached->authorities.front();
+
+    CHECK(soa.ttl <= 120);
+}
+
+TEST_CASE("DNSCache does not cache NXDOMAIN without SOA", "[dnscache]")
+{
+    resolver::DNSCache cache;
+
+    const DNSQuestion question{
+        DNSName("missing.example.com"),
+        DNSType::A,
+        DNSClass::IN
+    };
+
+    DNSMessage response;
+    response.header.is_response = true;
+    response.header.response_code = 3;
+    response.questions.push_back(question);
+
+    cache.put(question, response);
+
+    CHECK_FALSE(cache.get(question).has_value());
+}
+
+TEST_CASE("DNSCache does not cache SERVFAIL", "[dnscache]")
+{
+    resolver::DNSCache cache;
+
+    const DNSQuestion question{
+        DNSName("unstable.example.com"),
+        DNSType::A,
+        DNSClass::IN
+    };
+
+    const DNSMessage response =
+        make_negative_response(question, 2, 300, 120);
+
+    cache.put(question, response);
+
+    CHECK_FALSE(cache.get(question).has_value());
+}
+
+TEST_CASE("DNSCache distinguishes NXDOMAIN and NODATA", "[dnscache]")
+{
+    resolver::DNSCache cache;
+
+    const DNSQuestion a_question{
+        DNSName("test.example.com"),
+        DNSType::A,
+        DNSClass::IN
+    };
+
+    const DNSQuestion mx_question{
+        DNSName("test.example.com"),
+        DNSType::MX,
+        DNSClass::IN
+    };
+
+    const DNSMessage nodata_response =
+        make_negative_response(a_question, 0, 300, 120);
+
+    cache.put(a_question, nodata_response);
+
+    CHECK(cache.get(a_question).has_value());
+    CHECK_FALSE(cache.get(mx_question).has_value());
+
+    const DNSMessage nxdomain_response =
+        make_negative_response(a_question, 3, 300, 120);
+
+    cache.put(a_question, nxdomain_response);
+
+    CHECK(cache.get(a_question).has_value());
+    CHECK(cache.get(mx_question).has_value());
+}
+
+TEST_CASE("DNSCache does not decrease OPT pseudo-record TTL", "[dnscache]")
+{
+    resolver::DNSCache cache;
+
+    const DNSQuestion question = make_question();
+
+    DNSMessage response = make_response(question, 60);
+
+    // EDNS OPT record.
+    // The TTL field contains EDNS metadata, not a regular TTL.
+    constexpr std::uint32_t OPT_TTL = 0x00008000;
+
+    response.additionals.push_back({
+        question.name,
+        DNSType::OPT,
+        DNSClass::IN,
+        OPT_TTL,
+        {}
+    });
+
+    cache.put(question, response);
+
+    std::this_thread::sleep_for(
+        std::chrono::milliseconds(1100)
+    );
+
+    const auto cached = cache.get(question);
+
+    REQUIRE(cached.has_value());
+    REQUIRE(cached->answers.size() == 1);
+    REQUIRE(cached->additionals.size() == 1);
+
+    // Ordinary resource-record TTL must decrease.
+    CHECK(cached->answers[0].ttl < 60);
+
+    // OPT metadata must remain unchanged.
+    CHECK(cached->additionals[0].ttl == OPT_TTL);
 }

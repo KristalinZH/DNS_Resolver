@@ -1,6 +1,7 @@
 #include "resolver/forwarding/ForwardingResolver.hpp"
 #include "dns_codec/DNSMessageCodec.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <stdexcept>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -14,12 +15,16 @@ public:
     std::vector<std::uint8_t> query;
     CompletionHandler completion;
     std::size_t call_count{0};
+    bool throw_on_query{false};
 
     resolver::UpstreamRequestId async_query(
         const resolver::DNSUpstreamEndpoint& _destination,
         std::vector<std::uint8_t> _query,
         CompletionHandler _handler
     ) override {
+        if (throw_on_query) {
+            throw std::runtime_error("Simulated transport error.");
+        }
         destination = _destination;
         query = std::move(_query);
         completion = std::move(_handler);
@@ -32,6 +37,15 @@ public:
         REQUIRE(static_cast<bool>(completion));
 
         auto handler = std::move(completion);
+        handler(std::move(_result));
+    }
+
+    void respond_twice(resolver::UpstreamResult _result) {
+        REQUIRE(static_cast<bool>(completion));
+
+        auto handler = completion;
+
+        handler(_result);
         handler(std::move(_result));
     }
 };
@@ -369,4 +383,157 @@ TEST_CASE("ForwardingResolver rejects responses with a different question", "[fo
 
     REQUIRE(completed);
     REQUIRE(received_response.header.response_code == 2);
+}
+
+TEST_CASE("ForwardingResolver rejects an empty completion handler", "[forwardingresolver]") {
+    MockUpstreamTransport transport;
+
+    resolver::ForwardingResolver resolver(
+        transport,
+        {"8.8.8.8", 53}
+    );
+
+    REQUIRE_THROWS_AS(
+        resolver.async_resolve(make_request(), {}),
+        std::invalid_argument
+    );
+
+    REQUIRE(transport.call_count == 0);
+}
+
+TEST_CASE("ForwardingResolver returns SERVFAIL when transport throws synchronously", "[forwardingresolver]") {
+    MockUpstreamTransport transport;
+    transport.throw_on_query = true;
+
+    resolver::ForwardingResolver resolver(
+        transport,
+        {"8.8.8.8", 53}
+    );
+
+    bool completed = false;
+    DNSMessage received_response;
+
+    resolver.async_resolve(
+        make_request(),
+        [&](DNSMessage _response) {
+            completed = true;
+            received_response = std::move(_response);
+        }
+    );
+
+    REQUIRE(completed);
+    REQUIRE(received_response.header.is_response);
+    REQUIRE(received_response.header.response_code == 2);
+    REQUIRE(transport.call_count == 0);
+}
+
+TEST_CASE("ForwardingResolver rejects packets that are not DNS responses", "[forwardingresolver]") {
+    MockUpstreamTransport transport;
+
+    resolver::ForwardingResolver resolver(
+        transport,
+        {"8.8.8.8", 53}
+    );
+
+    auto request = make_request();
+
+    bool completed = false;
+    DNSMessage received_response;
+
+    resolver.async_resolve(
+        request,
+        [&](DNSMessage _response) {
+            completed = true;
+            received_response = std::move(_response);
+        }
+    );
+
+    auto upstream_response = make_response(request);
+    upstream_response.header.is_response = false;
+
+    transport.respond(make_success(upstream_response));
+
+    REQUIRE(completed);
+    REQUIRE(received_response.header.is_response);
+    REQUIRE(received_response.header.response_code == 2);
+}
+
+TEST_CASE("ForwardingResolver rejects responses with a different opcode", "[forwardingresolver]") {
+    MockUpstreamTransport transport;
+
+    resolver::ForwardingResolver resolver(
+        transport,
+        {"8.8.8.8", 53}
+    );
+
+    auto request = make_request();
+
+    bool completed = false;
+    DNSMessage received_response;
+
+    resolver.async_resolve(
+        request,
+        [&](DNSMessage _response) {
+            completed = true;
+            received_response = std::move(_response);
+        }
+    );
+
+    auto upstream_response = make_response(request);
+    upstream_response.header.opcode = 1;
+
+    transport.respond(make_success(upstream_response));
+
+    REQUIRE(completed);
+    REQUIRE(received_response.header.response_code == 2);
+}
+
+TEST_CASE("ForwardingResolver completes a request only once", "[forwardingresolver]") {
+    MockUpstreamTransport transport;
+
+    resolver::ForwardingResolver resolver(
+        transport,
+        {"8.8.8.8", 53}
+    );
+
+    auto request = make_request();
+
+    std::size_t completion_count = 0;
+
+    resolver.async_resolve(
+        request,
+        [&](DNSMessage) {
+            ++completion_count;
+        }
+    );
+
+    auto upstream_response = make_response(request);
+
+    transport.respond_twice(make_success(upstream_response));
+
+    REQUIRE(completion_count == 1);
+}
+
+TEST_CASE("ForwardingResolver rejects invalid upstream endpoints", "[forwardingresolver]") {
+    MockUpstreamTransport transport;
+
+    SECTION("Empty address") {
+        REQUIRE_THROWS_AS(
+            resolver::ForwardingResolver(
+                transport,
+                {"", 53}
+            ),
+            std::invalid_argument
+        );
+    }
+
+    SECTION("Zero port") {
+        REQUIRE_THROWS_AS(
+            resolver::ForwardingResolver(
+                transport,
+                {"8.8.8.8", 0}
+            ),
+            std::invalid_argument
+        );
+    }
 }

@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+#include <iostream>
+
 namespace resolver {
 
 namespace {
@@ -103,7 +105,12 @@ struct ReferralInfo {
     std::vector<DNSName> name_servers_without_glue;
 };
 
-std::optional<ReferralInfo> find_referral_info(const DNSMessage& _response, const DNSName& _question_name, const DNSName& _current_zone) {
+
+std::optional<ReferralInfo> find_referral_info(
+    const DNSMessage& _response,
+    const DNSName& _question_name,
+    const DNSName& _current_zone
+) {
     const DNSResourceRecord* best_referral = nullptr;
     std::size_t best_zone_depth = _current_zone.label_count();
 
@@ -147,11 +154,7 @@ std::optional<ReferralInfo> find_referral_info(const DNSMessage& _response, cons
                 continue;
             }
 
-            const auto existing = std::find(
-                info.name_servers.begin(),
-                info.name_servers.end(),
-                decoded.name
-            );
+            const auto existing = std::find(info.name_servers.begin(), info.name_servers.end(), decoded.name);
 
             if (existing == info.name_servers.end()) {
                 info.name_servers.push_back(decoded.name);
@@ -161,46 +164,40 @@ std::optional<ReferralInfo> find_referral_info(const DNSMessage& _response, cons
         }
     }
 
-    // Collect IPv4 and IPv6 glue records matching the NS names.
+    // Collect glue records that are within the authority
+    // of the zone which provided the referral.
     for (const DNSName& name_server : info.name_servers) {
         bool has_glue = false;
 
-        for (const DNSResourceRecord& record : _response.additionals) {
-            if (record.name != name_server || record.record_class != DNSClass::IN) {
-                continue;
-            }
-
-            if (record.type == DNSType::A && record.rdata.size() == 4) {
-                char address_buffer[INET_ADDRSTRLEN]{};
-
-                if (inet_ntop(AF_INET, record.rdata.data(), address_buffer, sizeof(address_buffer)) == nullptr) {
+        // Glue supplied by the current authoritative zone can be used.
+        // Otherwise, the NS address must be resolved independently.
+        if (name_server.is_subdomain_of(_current_zone)) {
+            for (const DNSResourceRecord& record : _response.additionals) {
+                if (record.name != name_server || record.record_class != DNSClass::IN) {
                     continue;
                 }
 
-                add_unique_endpoint(
-                    info.glue_endpoints,
-                    DNSUpstreamEndpoint{address_buffer, 53}
-                );
+                if (record.type == DNSType::A && record.rdata.size() == 4) {
+                    char address_buffer[INET_ADDRSTRLEN]{};
 
-                has_glue = true;
-            } else if (record.type == DNSType::AAAA && record.rdata.size() == 16) {
-                char address_buffer[INET6_ADDRSTRLEN]{};
+                    if (inet_ntop(AF_INET, record.rdata.data(), address_buffer, sizeof(address_buffer)) == nullptr) {
+                        continue;
+                    }
 
-                if (inet_ntop(
-                        AF_INET6,
-                        record.rdata.data(),
-                        address_buffer,
-                        sizeof(address_buffer)
-                    ) == nullptr) {
-                    continue;
+                    add_unique_endpoint(info.glue_endpoints, DNSUpstreamEndpoint{address_buffer, 53});
+
+                    has_glue = true;
+                } else if (record.type == DNSType::AAAA && record.rdata.size() == 16) {
+                    char address_buffer[INET6_ADDRSTRLEN]{};
+
+                    if (inet_ntop(AF_INET6, record.rdata.data(), address_buffer, sizeof(address_buffer)) == nullptr) {
+                        continue;
+                    }
+
+                    add_unique_endpoint(info.glue_endpoints, DNSUpstreamEndpoint{address_buffer, 53});
+
+                    has_glue = true;
                 }
-
-                add_unique_endpoint(
-                    info.glue_endpoints,
-                    DNSUpstreamEndpoint{address_buffer, 53}
-                );
-
-                has_glue = true;
             }
         }
 
@@ -208,8 +205,10 @@ std::optional<ReferralInfo> find_referral_info(const DNSMessage& _response, cons
             info.name_servers_without_glue.push_back(name_server);
         }
     }
+
     return info;
 }
+
 
 EndpointList extract_address_records(const DNSMessage& _response, DNSType _type) {
     EndpointList endpoints;
@@ -226,26 +225,16 @@ EndpointList extract_address_records(const DNSMessage& _response, DNSType _type)
                 continue;
             }
 
-            add_unique_endpoint(
-                endpoints,
-                DNSUpstreamEndpoint{address_buffer, 53}
-            );
+            add_unique_endpoint(endpoints, DNSUpstreamEndpoint{address_buffer, 53});
+
         } else if (_type == DNSType::AAAA && record.rdata.size() == 16) {
             char address_buffer[INET6_ADDRSTRLEN]{};
 
-            if (inet_ntop(
-                    AF_INET6,
-                    record.rdata.data(),
-                    address_buffer,
-                    sizeof(address_buffer)
-                ) == nullptr) {
+            if (inet_ntop(AF_INET6, record.rdata.data(), address_buffer, sizeof(address_buffer)) == nullptr) {
                 continue;
             }
 
-            add_unique_endpoint(
-                endpoints,
-                DNSUpstreamEndpoint{address_buffer, 53}
-            );
+            add_unique_endpoint(endpoints, DNSUpstreamEndpoint{address_buffer, 53});
         }
     }
 
@@ -317,11 +306,12 @@ private:
             return;
         }
 
-        const DNSUpstreamEndpoint endpoint =
-            current_endpoints[current_endpoint_index++];
+        const DNSUpstreamEndpoint endpoint = current_endpoints[current_endpoint_index++];
 
         DNSMessage query = request;
+
         query.questions.front().name = current_name;
+
         query.header.is_response = false;
         query.header.authoritative_answer = false;
         query.header.truncated = false;
@@ -329,6 +319,29 @@ private:
         query.header.recursion_available = false;
         query.header.authenticated_data = false;
         query.header.response_code = 0;
+
+        // Remove OPT records inherited from the original request.
+        query.additionals.erase(
+            std::remove_if(
+                query.additionals.begin(),
+                query.additionals.end(),
+                [](const DNSResourceRecord& record) {
+                    return record.type == DNSType::OPT;
+                }
+            ),
+            query.additionals.end()
+        );
+
+        // Advertise EDNS support with a UDP payload size of 1232 bytes.
+        query.additionals.push_back(
+            DNSResourceRecord{
+                DNSName("."),
+                DNSType::OPT,
+                static_cast<DNSClass>(1232),
+                0,
+                {}
+            }
+        );
 
         std::vector<std::uint8_t> packet;
 
@@ -375,6 +388,7 @@ private:
             return;
         }
 
+
         DNSMessage expected_query = request;
         expected_query.questions.front().name = current_name;
 
@@ -414,6 +428,22 @@ private:
             return;
         }
 
+        // Detect an authoritative NODATA response.
+        const bool has_authoritative_soa = std::any_of(
+            response.authorities.begin(),
+            response.authorities.end(),
+            [&original_question, this](const DNSResourceRecord& _record) {
+                return _record.type == DNSType::SOA
+                    && _record.record_class == original_question.record_class
+                    && current_name.is_subdomain_of(_record.name);
+            }
+        );
+
+        if (response.header.authoritative_answer && response.answers.empty() && has_authoritative_soa) {
+            finish_with_response(std::move(response));
+            return;
+        }
+
         // Look for a CNAME pointing to another domain name.
         const auto cname_record = std::find_if(
             response.answers.begin(),
@@ -447,11 +477,7 @@ private:
 
             visited_names.push_back(*target);
 
-            accumulated_answers.insert(
-                accumulated_answers.end(),
-                response.answers.begin(),
-                response.answers.end()
-            );
+            accumulated_answers.insert(accumulated_answers.end(), response.answers.begin(), response.answers.end());
 
             current_name = *target;
 
@@ -467,11 +493,7 @@ private:
             return;
         }
 
-        const auto referral = find_referral_info(
-            response,
-            current_name,
-            current_zone
-        );
+        const auto referral = find_referral_info(response, current_name, current_zone);
 
         if (!referral.has_value()) {
             finish_servfail();
@@ -510,10 +532,7 @@ private:
                 return;
             }
 
-            try_endpoints(
-                std::move(resolved_referral_endpoints),
-                pending_referral_zone
-            );
+            try_endpoints(std::move(resolved_referral_endpoints), pending_referral_zone);
             return;
         }
 
@@ -537,15 +556,11 @@ private:
                 return;
             }
 
-            try_endpoints(
-                std::move(resolved_referral_endpoints),
-                pending_referral_zone
-            );
+            try_endpoints(std::move(resolved_referral_endpoints), pending_referral_zone);
             return;
         }
 
-        const DNSName name_server =
-            pending_name_servers[pending_name_server_index++];
+        const DNSName name_server = pending_name_servers[pending_name_server_index++];
 
         auto self = shared_from_this();
 
@@ -559,10 +574,7 @@ private:
 
                 if (!_endpoints.empty()) {
                     for (auto& endpoint : _endpoints) {
-                        add_unique_endpoint(
-                            self->resolved_referral_endpoints,
-                            std::move(endpoint)
-                        );
+                        add_unique_endpoint(self->resolved_referral_endpoints, std::move(endpoint));
                     }
 
                     self->resolve_next_nameserver();
@@ -578,10 +590,7 @@ private:
                         }
 
                         for (auto& endpoint : _ipv6_endpoints) {
-                            add_unique_endpoint(
-                                self->resolved_referral_endpoints,
-                                std::move(endpoint)
-                            );
+                            add_unique_endpoint(self->resolved_referral_endpoints, std::move(endpoint));
                         }
 
                         self->resolve_next_nameserver();
@@ -596,8 +605,7 @@ private:
             return;
         }
 
-        if (*shared_iterations >= max_iterations
-            || resolution_depth >= MAX_NS_RESOLUTION_DEPTH) {
+        if (*shared_iterations >= max_iterations || resolution_depth >= MAX_NS_RESOLUTION_DEPTH) {
             _handler({});
             return;
         }
@@ -605,11 +613,7 @@ private:
         DNSMessage lookup_request;
         lookup_request.header.recursion_desired = false;
 
-        lookup_request.questions.emplace_back(
-            _name_server,
-            _type,
-            DNSClass::IN
-        );
+        lookup_request.questions.emplace_back(_name_server, _type, DNSClass::IN);
 
         auto child_state = std::make_shared<ResolutionState>(
             transport,
@@ -631,34 +635,6 @@ private:
         child_state->start();
     }
 
-    DNSName find_referral_zone(const DNSMessage& _response) const {
-        const DNSName& question_name = current_name;
-
-        const DNSResourceRecord* best_referral = nullptr;
-        std::size_t best_zone_depth = current_zone.label_count();
-
-        for (const DNSResourceRecord& record : _response.authorities) {
-            if (record.type != DNSType::NS
-                || record.record_class != DNSClass::IN
-                || !question_name.is_subdomain_of(record.name)) {
-                continue;
-            }
-
-            const std::size_t zone_depth = record.name.label_count();
-
-            if (zone_depth > best_zone_depth) {
-                best_zone_depth = zone_depth;
-                best_referral = &record;
-            }
-        }
-
-        if (best_referral == nullptr) {
-            return current_zone;
-        }
-
-        return best_referral->name;
-    }
-
     void finish_with_response(DNSMessage _response) {
         if (completed) {
             return;
@@ -670,19 +646,14 @@ private:
         _response.questions = request.questions;
 
         if (!accumulated_answers.empty()) {
-            accumulated_answers.insert(
-                accumulated_answers.end(),
-                _response.answers.begin(),
-                _response.answers.end()
-            );
+            accumulated_answers.insert(accumulated_answers.end(), _response.answers.begin(), _response.answers.end());
 
             _response.answers = std::move(accumulated_answers);
         }
 
         _response.header.id = request.header.id;
         _response.header.is_response = true;
-        _response.header.recursion_desired =
-            request.header.recursion_desired;
+        _response.header.recursion_desired = request.header.recursion_desired;
         _response.header.recursion_available = true;
 
         // This resolver does not perform DNSSEC validation.

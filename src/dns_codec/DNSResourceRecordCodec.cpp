@@ -21,22 +21,19 @@ void write_uint32(std::vector<std::uint8_t>& output, std::uint32_t value) {
 }
 
 std::uint16_t read_uint16(std::span<const std::uint8_t> packet, std::size_t offset) {
-    if (offset > packet.size() ||
-        packet.size() - offset < 2) {
+    if (offset > packet.size() || packet.size() - offset < 2) {
         throw std::invalid_argument(
             "Truncated DNS resource record"
         );
     }
 
     return static_cast<std::uint16_t>(
-        (static_cast<std::uint16_t>(packet[offset]) << 8) |
-        static_cast<std::uint16_t>(packet[offset + 1])
+        (static_cast<std::uint16_t>(packet[offset]) << 8) | static_cast<std::uint16_t>(packet[offset + 1])
     );
 }
 
 std::uint32_t read_uint32(std::span<const std::uint8_t> packet, std::size_t offset) {
-    if (offset > packet.size() ||
-        packet.size() - offset < 4) {
+    if (offset > packet.size() || packet.size() - offset < 4) {
         throw std::invalid_argument(
             "Truncated DNS resource record"
         );
@@ -91,21 +88,11 @@ std::vector<std::uint8_t> decode_mx_rdata(std::span<const std::uint8_t> packet, 
         );
     }
 
-    std::vector<std::uint8_t> result(
-        packet.begin() + offset,
-        packet.begin() + offset + 2
-    );
+    std::vector<std::uint8_t> result(packet.begin() + offset, packet.begin() + offset + 2);
 
-    const auto exchange = decode_name_rdata(
-        packet,
-        offset + 2,
-        end
-    );
+    const auto exchange = decode_name_rdata(packet, offset + 2, end);
 
-    const DecodedDNSName decoded = decode_name(
-        packet,
-        offset + 2
-    );
+    const DecodedDNSName decoded = decode_name(packet, offset + 2);
 
     if (decoded.next_offset != end) {
         throw std::invalid_argument(
@@ -113,11 +100,7 @@ std::vector<std::uint8_t> decode_mx_rdata(std::span<const std::uint8_t> packet, 
         );
     }
 
-    result.insert(
-        result.end(),
-        exchange.begin(),
-        exchange.end()
-    );
+    result.insert(result.end(), exchange.begin(), exchange.end());
 
     return result;
 }
@@ -134,13 +117,9 @@ std::vector<std::uint8_t> decode_soa_rdata(std::span<const std::uint8_t> packet,
         );
     }
 
-    const DecodedDNSName rname = decode_name(
-        packet,
-        mname.next_offset
-    );
+    const DecodedDNSName rname = decode_name(packet, mname.next_offset);
 
-    if (rname.next_offset > end ||
-        end - rname.next_offset != 20) {
+    if (rname.next_offset > end || end - rname.next_offset != 20) {
         throw std::invalid_argument(
             "Invalid SOA RDATA length"
         );
@@ -150,17 +129,9 @@ std::vector<std::uint8_t> decode_soa_rdata(std::span<const std::uint8_t> packet,
 
     const auto encoded_rname = encode_name(rname.name);
 
-    result.insert(
-        result.end(),
-        encoded_rname.begin(),
-        encoded_rname.end()
-    );
+    result.insert(result.end(), encoded_rname.begin(), encoded_rname.end());
 
-    result.insert(
-        result.end(),
-        packet.begin() + rname.next_offset,
-        packet.begin() + end
-    );
+    result.insert(result.end(), packet.begin() + rname.next_offset, packet.begin() + end);
 
     return result;
 }
@@ -174,15 +145,9 @@ std::vector<std::uint8_t> decode_srv_rdata(std::span<const std::uint8_t> packet,
         );
     }
 
-    std::vector<std::uint8_t> result(
-        packet.begin() + offset,
-        packet.begin() + offset + 6
-    );
+    std::vector<std::uint8_t> result(packet.begin() + offset, packet.begin() + offset + 6);
 
-    const DecodedDNSName target = decode_name(
-        packet,
-        offset + 6
-    );
+    const DecodedDNSName target = decode_name(packet, offset + 6);
 
     if (target.next_offset != end) {
         throw std::invalid_argument(
@@ -192,11 +157,7 @@ std::vector<std::uint8_t> decode_srv_rdata(std::span<const std::uint8_t> packet,
 
     const auto encoded_target = encode_name(target.name);
 
-    result.insert(
-        result.end(),
-        encoded_target.begin(),
-        encoded_target.end()
-    );
+    result.insert(result.end(), encoded_target.begin(), encoded_target.end());
 
     return result;
 }
@@ -206,46 +167,26 @@ std::vector<std::uint8_t> decode_rdata(std::span<const std::uint8_t> packet, std
         case DNSType::NS:
         case DNSType::CNAME:
         case DNSType::PTR:
-            return decode_single_name_rdata(
-                packet,
-                offset,
-                end
-            );
+            return decode_single_name_rdata(packet, offset, end);
 
         case DNSType::MX:
-            return decode_mx_rdata(
-                packet,
-                offset,
-                end
-            );
+            return decode_mx_rdata(packet, offset, end);
 
         case DNSType::SOA:
-            return decode_soa_rdata(
-                packet,
-                offset,
-                end
-            );
+            return decode_soa_rdata(packet, offset, end);
 
         case DNSType::SRV:
-            return decode_srv_rdata(
-                packet,
-                offset,
-                end
-            );
+            return decode_srv_rdata(packet, offset, end);
 
         default:
-            return std::vector<std::uint8_t>(
-                packet.begin() + offset,
-                packet.begin() + end
-            );
+            return std::vector<std::uint8_t>(packet.begin() + offset, packet.begin() + end);
     }
 }
 
 }
 
 std::vector<std::uint8_t> encode_resource_record(const DNSResourceRecord& record) {
-    if (record.rdata.size() >
-        std::numeric_limits<std::uint16_t>::max()) {
+    if (record.rdata.size() > std::numeric_limits<std::uint16_t>::max()) {
         throw std::invalid_argument(
             "DNS RDATA exceeds maximum length"
         );
@@ -253,64 +194,35 @@ std::vector<std::uint8_t> encode_resource_record(const DNSResourceRecord& record
 
     std::vector<std::uint8_t> output = encode_name(record.name);
 
-    write_uint16(
-        output,
-        static_cast<std::uint16_t>(record.type)
-    );
+    write_uint16(output, static_cast<std::uint16_t>(record.type));
 
-    write_uint16(
-        output,
-        static_cast<std::uint16_t>(record.record_class)
-    );
+    write_uint16(output, static_cast<std::uint16_t>(record.record_class));
 
     write_uint32(output, record.ttl);
 
-    write_uint16(
-        output,
-        static_cast<std::uint16_t>(record.rdata.size())
-    );
+    write_uint16(output, static_cast<std::uint16_t>(record.rdata.size()));
 
-    output.insert(
-        output.end(),
-        record.rdata.begin(),
-        record.rdata.end()
-    );
+    output.insert(output.end(), record.rdata.begin(), record.rdata.end());
 
     return output;
 }
 
 DecodedDNSResourceRecord decode_resource_record(std::span<const std::uint8_t> packet, std::size_t offset) {
-    const DecodedDNSName decoded_name = decode_name(
-        packet,
-        offset
-    );
+    const DecodedDNSName decoded_name = decode_name(packet, offset);
 
     const std::size_t type_offset = decoded_name.next_offset;
 
-    const std::uint16_t type_value = read_uint16(
-        packet,
-        type_offset
-    );
+    const std::uint16_t type_value = read_uint16(packet, type_offset);
 
-    const std::uint16_t class_value = read_uint16(
-        packet,
-        type_offset + 2
-    );
+    const std::uint16_t class_value = read_uint16(packet, type_offset + 2);
 
-    const std::uint32_t ttl = read_uint32(
-        packet,
-        type_offset + 4
-    );
+    const std::uint32_t ttl = read_uint32(packet, type_offset + 4);
 
-    const std::uint16_t rdlength = read_uint16(
-        packet,
-        type_offset + 8
-    );
+    const std::uint16_t rdlength = read_uint16(packet, type_offset + 8);
 
     const std::size_t rdata_offset = type_offset + 10;
 
-    if (rdata_offset > packet.size() ||
-        packet.size() - rdata_offset < rdlength) {
+    if (rdata_offset > packet.size() || packet.size() - rdata_offset < rdlength) {
         throw std::invalid_argument(
             "DNS RDATA extends beyond packet"
         );
@@ -320,12 +232,7 @@ DecodedDNSResourceRecord decode_resource_record(std::span<const std::uint8_t> pa
 
     const DNSType type = static_cast<DNSType>(type_value);
 
-    std::vector<std::uint8_t> rdata = decode_rdata(
-        packet,
-        rdata_offset,
-        rdata_end,
-        type
-    );
+    std::vector<std::uint8_t> rdata = decode_rdata(packet, rdata_offset, rdata_end, type);
 
     DNSResourceRecord record{
         decoded_name.name,

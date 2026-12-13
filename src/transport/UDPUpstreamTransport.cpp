@@ -22,8 +22,7 @@ bool normalize_address(const std::string& address, NormalizedAddress& result) no
     if (inet_pton(AF_INET, address.c_str(), &ipv4) == 1) {
         result.family = AF_INET;
 
-        const auto* bytes =
-            reinterpret_cast<const std::uint8_t*>(&ipv4);
+        const auto* bytes = reinterpret_cast<const std::uint8_t*>(&ipv4);
 
         std::copy(bytes, bytes + 4, result.bytes.begin());
 
@@ -36,20 +35,12 @@ bool normalize_address(const std::string& address, NormalizedAddress& result) no
         if (IN6_IS_ADDR_V4MAPPED(&ipv6)) {
             result.family = AF_INET;
 
-            std::copy(
-                ipv6.s6_addr + 12,
-                ipv6.s6_addr + 16,
-                result.bytes.begin()
-            );
+            std::copy(ipv6.s6_addr + 12, ipv6.s6_addr + 16, result.bytes.begin());
         }
         else {
             result.family = AF_INET6;
 
-            std::copy(
-                ipv6.s6_addr,
-                ipv6.s6_addr + 16,
-                result.bytes.begin()
-            );
+            std::copy(ipv6.s6_addr, ipv6.s6_addr + 16, result.bytes.begin());
         }
 
         return true;
@@ -89,7 +80,7 @@ UDPUpstreamTransport::UDPUpstreamTransport(
 }
 
 UDPUpstreamTransport::~UDPUpstreamTransport() {
-    // The EventLoop must already be stopped and its thread joined.
+    // The EventLoop must already be stopped.
     // No timer callback or I/O callback may still be executing.
 
     for (auto& [transaction_id, request] : pending_requests) {
@@ -102,9 +93,15 @@ UDPUpstreamTransport::~UDPUpstreamTransport() {
 
     pending_requests.clear();
 
+    // Remove the socket registration before its descriptor is closed.
+    try {
+        event_loop.unregister_io(socket.native_handle());
+    }
+    catch (...) {
+        // Destruction must not throw.
+    }
+
     // The socket is closed automatically by its destructor.
-    // Deliberately do not unregister it here: EventLoop registration
-    // changes must happen before stopping the loop or on its own thread.
 }
 
 resolver::UpstreamRequestId UDPUpstreamTransport::async_query(
@@ -130,8 +127,7 @@ resolver::UpstreamRequestId UDPUpstreamTransport::async_query(
         throw std::invalid_argument("DNS message is not a query");
     }
 
-    const auto request_id =
-        next_request_id.fetch_add(1, std::memory_order_relaxed);
+    const auto request_id = next_request_id.fetch_add(1, std::memory_order_relaxed);
 
     event_loop.post(
         [this,
@@ -140,12 +136,7 @@ resolver::UpstreamRequestId UDPUpstreamTransport::async_query(
          query = std::move(_query),
          handler = std::move(_handler)]() mutable {
 
-            start_request(
-                request_id,
-                std::move(destination),
-                std::move(query),
-                std::move(handler)
-            );
+            start_request(request_id, std::move(destination), std::move(query), std::move(handler));
         }
     );
 
@@ -358,11 +349,7 @@ bool UDPUpstreamTransport::matches_endpoint(const resolver::DNSUpstreamEndpoint&
 
     const std::size_t address_size = expected.family == AF_INET ? 4 : 16;
 
-    return std::equal(
-        expected.bytes.begin(),
-        expected.bytes.begin() + address_size,
-        actual.bytes.begin()
-    );
+    return std::equal(expected.bytes.begin(), expected.bytes.begin() + address_size, actual.bytes.begin());
 }
 
 }

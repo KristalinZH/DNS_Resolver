@@ -1,10 +1,8 @@
-
 #include "server/CommandLineParser.hpp"
-
-#include <charconv>
-#include <stdexcept>
-#include <string_view>
 #include <system_error>
+#include <string_view>
+#include <stdexcept>
+#include <charconv>
 
 namespace server {
 
@@ -16,26 +14,36 @@ std::uint16_t parse_port(const std::string& _value, const std::string& _option_n
     const char* const begin = _value.data();
     const char* const end = begin + _value.size();
 
-    const auto [parsed_end, error] = std::from_chars(
-        begin,
-        end,
-        parsed_port
-    );
+    const auto [parsed_end, error] = std::from_chars(begin, end, parsed_port);
 
-    if (
-        error != std::errc{} ||
-        parsed_end != end ||
-        parsed_port == 0 ||
-        parsed_port > 65535
-    ) {
+    if (error != std::errc{} || parsed_end != end || parsed_port == 0 || parsed_port > 65535) {
         throw std::invalid_argument(
-            "Invalid value for " + _option_name +
-            ": expected a port between 1 and 65535."
+            "Invalid value for " + _option_name + ": expected a port between 1 and 65535."
         );
     }
 
     return static_cast<std::uint16_t>(parsed_port);
 }
+
+
+std::size_t parse_thread_count(const std::string& _value) {
+    std::size_t parsed_count = 0;
+
+    const char* const begin = _value.data();
+    const char* const end = begin + _value.size();
+
+    const auto [parsed_end, error] = std::from_chars(begin, end, parsed_count);
+
+    if (error != std::errc{} || parsed_end != end || parsed_count == 0) {
+        throw std::invalid_argument(
+            "Invalid value for --threads: "
+            "expected a positive integer."
+        );
+    }
+
+    return parsed_count;
+}
+
 
 std::string get_option_value(int& _index, int _argc, char* _argv[], const std::string& _option_name) {
     if (_index + 1 >= _argc) {
@@ -80,9 +88,7 @@ ServerConfig CommandLineParser::parse(int _argc, char* _argv[]) const {
         }
 
         if (option == "--mode") {
-            const std::string value = get_option_value(
-                i, _argc, _argv, "--mode"
-            );
+            const std::string value = get_option_value(i, _argc, _argv, "--mode");
 
             if (value == "forwarding") {
                 config.mode = ResolverMode::forwarding;
@@ -92,57 +98,46 @@ ServerConfig CommandLineParser::parse(int _argc, char* _argv[]) const {
             }
             else {
                 throw std::invalid_argument(
-                    "Invalid resolver mode: " + value +
-                    ". Expected 'forwarding' or 'recursive'."
+                    "Invalid resolver mode: " + value + ". Expected 'forwarding' or 'recursive'."
                 );
             }
         }
         else if (option == "--upstream") {
-            config.upstream_address = get_option_value(
-                i, _argc, _argv, "--upstream"
-            );
+            config.upstream_address = get_option_value(i, _argc, _argv, "--upstream");
 
             upstream_address_provided = true;
         }
         else if (option == "--upstream-port") {
-            const std::string value = get_option_value(
-                i, _argc, _argv, "--upstream-port"
-            );
+            const std::string value = get_option_value(i, _argc, _argv, "--upstream-port");
 
-            config.upstream_port = parse_port(
-                value, "--upstream-port"
-            );
+            config.upstream_port = parse_port(value, "--upstream-port");
 
             upstream_port_provided = true;
         }
         else if (option == "--root-hints") {
-            config.root_hints_path = get_option_value(
-                i, _argc, _argv, "--root-hints"
-            );
+            config.root_hints_path = get_option_value(i, _argc, _argv, "--root-hints");
 
             root_hints_provided = true;
         }
         else if (option == "--listen-address") {
-            config.listen_address = get_option_value(
-                i, _argc, _argv, "--listen-address"
-            );
+            config.listen_address = get_option_value(i, _argc, _argv, "--listen-address");
         }
         else if (option == "--listen-port") {
-            const std::string value = get_option_value(
-                i, _argc, _argv, "--listen-port"
-            );
+            const std::string value = get_option_value(i, _argc, _argv, "--listen-port");
 
-            config.listen_port = parse_port(
-                value, "--listen-port"
-            );
+            config.listen_port = parse_port(value, "--listen-port");
+        }
+        else if (option == "--threads") {
+            const std::string value = get_option_value(i, _argc, _argv, "--threads");
+
+            config.thread_count = parse_thread_count(value);
         }
         else if (option == "--no-cache") {
             config.cache_enabled = false;
         }
         else {
             throw std::invalid_argument(
-                "Unknown option: " + std::string(option) +
-                ". Use --help to see available options."
+                "Unknown option: " + std::string(option) + ". Use --help to see available options."
             );
         }
     }
@@ -179,6 +174,8 @@ std::string CommandLineParser::usage(const std::string& _program_name) {
         "      Local address to listen on (default: 127.0.0.1).\n\n"
         "  --listen-port <PORT>\n"
         "      Local DNS server port (default: 5353).\n\n"
+        "  --threads <COUNT>\n"
+        "      Number of worker threads (default: 4).\n\n"
         "  --no-cache\n"
         "      Disable DNS response caching.\n\n"
         "  --help\n"

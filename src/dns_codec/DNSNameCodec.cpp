@@ -9,9 +9,7 @@ std::vector<std::uint8_t> encode_name(const DNSName& name) {
     std::vector<std::uint8_t> encoded;
 
     for (const std::string& label : name.get_labels()) {
-        encoded.push_back(
-            static_cast<std::uint8_t>(label.size())
-        );
+        encoded.push_back(static_cast<std::uint8_t>(label.size()));
 
         for (unsigned char character : label) {
             encoded.push_back(character);
@@ -64,9 +62,7 @@ DecodedDNSName decode_name(std::span<const std::uint8_t> packet, std::size_t off
                 );
             }
 
-            const std::size_t pointer =
-                (static_cast<std::size_t>(length & 0x3F) << 8) |
-                packet[position + 1];
+            const std::size_t pointer = (static_cast<std::size_t>(length & 0x3F) << 8) | packet[position + 1];
 
             if (pointer >= position || pointer >= packet.size()) {
                 throw std::invalid_argument(
@@ -126,16 +122,13 @@ DecodedDNSName decode_name(std::span<const std::uint8_t> packet, std::size_t off
         for (std::size_t i = 0; i < length; ++i) {
             const unsigned char character = packet[position++];
 
-            if (character < 0x21 || character > 0x7E ||
-                character == '\\' || character == '.') {
+            if (character < 0x21 || character > 0x7E || character == '\\' || character == '.') {
                 throw std::invalid_argument(
                     "DNS label contains unsupported presentation characters"
                 );
             }
 
-            decoded_name.push_back(
-                static_cast<char>(character)
-            );
+            decoded_name.push_back(static_cast<char>(character));
         }
     }
 

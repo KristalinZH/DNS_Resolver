@@ -10,7 +10,7 @@ namespace resolver {
 
 class RecursiveResolver final : public Resolver {
 public:
-    explicit RecursiveResolver(UpstreamTransport& _transport, const RootHints& _root_hints, std::size_t _max_iterations = 16);
+    explicit RecursiveResolver(UpstreamTransport& _transport, const RootHints& _root_hints, std::size_t _max_iterations = 64);
 
     void async_resolve(DNSMessage _request, CompletionHandler _handler) override;
 

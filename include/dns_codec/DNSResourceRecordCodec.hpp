@@ -15,15 +15,10 @@ struct DecodedDNSResourceRecord {
 };
 
 [[nodiscard]]
-std::vector<std::uint8_t> encode_resource_record(
-    const DNSResourceRecord& record
-);
+std::vector<std::uint8_t> encode_resource_record(const DNSResourceRecord& record);
 
 [[nodiscard]]
-DecodedDNSResourceRecord decode_resource_record(
-    std::span<const std::uint8_t> packet,
-    std::size_t offset
-);
+DecodedDNSResourceRecord decode_resource_record(std::span<const std::uint8_t> packet, std::size_t offset);
 
 }
 

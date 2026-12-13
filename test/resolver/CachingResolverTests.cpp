@@ -1,11 +1,10 @@
 #include "resolver/CachingResolver.hpp"
-
 #include <catch2/catch_test_macros.hpp>
-
+#include <stdexcept>
 #include <cstdint>
-#include <string>
 #include <utility>
 #include <vector>
+#include <string>
 
 namespace {
 
@@ -184,4 +183,143 @@ TEST_CASE("CachingResolver does not cache requests with multiple questions", "[r
 
     REQUIRE(mock.call_count == 2);
     REQUIRE(cache.size() == 0);
+}
+
+TEST_CASE("CachingResolver rejects an empty completion handler", "[resolver][caching-resolver]")
+{
+    DNSCache cache;
+    MockResolver mock;
+    mock.response = make_response();
+
+    CachingResolver caching_resolver(mock, cache);
+
+    REQUIRE_THROWS_AS(
+        caching_resolver.async_resolve(
+            make_request(),
+            {}
+        ),
+        std::invalid_argument
+    );
+
+    REQUIRE(mock.call_count == 0);
+    REQUIRE(cache.size() == 0);
+}
+
+TEST_CASE("CachingResolver preserves the original question casing on a cache hit", "[resolver][caching-resolver]")
+{
+    DNSCache cache;
+    MockResolver mock;
+    mock.response = make_response();
+
+    CachingResolver caching_resolver(mock, cache);
+
+    // First request populates the cache.
+    caching_resolver.async_resolve(
+        make_request(100),
+        [](DNSMessage) {}
+    );
+
+    REQUIRE(mock.call_count == 1);
+    REQUIRE(cache.size() == 1);
+
+    // Second request uses different letter casing.
+    DNSMessage second_request = make_request(200);
+    second_request.questions.front() = make_question("Example.COM");
+
+    DNSMessage received_response;
+    bool callback_called = false;
+
+    caching_resolver.async_resolve(
+        std::move(second_request),
+        [&](DNSMessage _response) {
+            received_response = std::move(_response);
+            callback_called = true;
+        }
+    );
+
+    REQUIRE(callback_called);
+    REQUIRE(mock.call_count == 1);
+    REQUIRE(received_response.header.id == 200);
+    REQUIRE(received_response.questions.size() == 1);
+    REQUIRE(
+        received_response.questions.front().name.to_string()
+        == "Example.COM"
+    );
+}
+
+TEST_CASE("CachingResolver caches PTR responses", "[resolver][caching-resolver]")
+{
+    DNSCache cache;
+    MockResolver mock;
+
+    DNSMessage response;
+    response.header.is_response = true;
+    response.header.recursion_available = true;
+    response.questions.push_back(
+        make_question(
+            "8.8.8.8.in-addr.arpa",
+            DNSType::PTR
+        )
+    );
+
+   const std::string ptr_target = "dns.google";
+
+    DNSResourceRecord answer{
+        DNSName("8.8.8.8.in-addr.arpa"),
+        DNSType::PTR,
+        DNSClass::IN,
+        300,
+        std::vector<std::uint8_t>(
+            ptr_target.begin(),
+            ptr_target.end()
+        )
+    };
+
+    response.answers.push_back(std::move(answer));
+    mock.response = std::move(response);
+
+    CachingResolver caching_resolver(mock, cache);
+
+    DNSMessage first_request;
+    first_request.header.id = 100;
+    first_request.questions.push_back(
+        make_question(
+            "8.8.8.8.in-addr.arpa",
+            DNSType::PTR
+        )
+    );
+
+    caching_resolver.async_resolve(
+        std::move(first_request),
+        [](DNSMessage) {}
+    );
+
+    REQUIRE(mock.call_count == 1);
+    REQUIRE(cache.size() == 1);
+
+    DNSMessage second_request;
+    second_request.header.id = 200;
+    second_request.questions.push_back(
+        make_question(
+            "8.8.8.8.in-addr.arpa",
+            DNSType::PTR
+        )
+    );
+
+    DNSMessage received_response;
+    bool callback_called = false;
+
+    caching_resolver.async_resolve(
+        std::move(second_request),
+        [&](DNSMessage response) {
+            received_response = std::move(response);
+            callback_called = true;
+        }
+    );
+
+    REQUIRE(callback_called);
+    REQUIRE(mock.call_count == 1);
+    REQUIRE(received_response.header.id == 200);
+    REQUIRE(received_response.answers.size() == 1);
+    REQUIRE(received_response.answers.front().type == DNSType::PTR);
 }

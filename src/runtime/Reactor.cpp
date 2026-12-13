@@ -96,10 +96,7 @@ void Reactor::process_datagram(std::vector<std::uint8_t> _packet, network::UDPEn
             _sender,
             [this,
              completed,
-             destination = std::move(destination)](
-                std::optional<std::vector<std::uint8_t>> _response
-            ) mutable
-            {
+             destination = std::move(destination)](std::optional<std::vector<std::uint8_t>> _response) mutable {
                 if (completed->exchange(true)) {
                     return;
                 }

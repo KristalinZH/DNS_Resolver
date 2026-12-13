@@ -8,18 +8,13 @@ namespace dns_codec {
 namespace {
 
 void write_uint16(std::vector<std::uint8_t>& output, std::uint16_t value) {
-    output.push_back(
-        static_cast<std::uint8_t>((value >> 8) & 0xFF)
-    );
+    output.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFF));
 
-    output.push_back(
-        static_cast<std::uint8_t>(value & 0xFF)
-    );
+    output.push_back(static_cast<std::uint8_t>(value & 0xFF));
 }
 
 std::uint16_t read_uint16(std::span<const std::uint8_t> packet, std::size_t offset) {
-    if (offset > packet.size() ||
-        packet.size() - offset < 2) {
+    if (offset > packet.size() || packet.size() - offset < 2) {
         throw std::invalid_argument(
             "Not enough data to read DNS question field"
         );
@@ -35,15 +30,9 @@ std::uint16_t read_uint16(std::span<const std::uint8_t> packet, std::size_t offs
 std::vector<std::uint8_t> encode_question(const DNSQuestion& question) {
     std::vector<std::uint8_t> output = encode_name(question.name);
 
-    write_uint16(
-        output,
-        static_cast<std::uint16_t>(question.type)
-    );
+    write_uint16(output, static_cast<std::uint16_t>(question.type));
 
-    write_uint16(
-        output,
-        static_cast<std::uint16_t>(question.record_class)
-    );
+    write_uint16(output, static_cast<std::uint16_t>(question.record_class));
 
     return output;
 }

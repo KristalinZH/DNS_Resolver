@@ -40,11 +40,7 @@ sockaddr_in6 make_ipv6_endpoint(const std::string& address, std::uint16_t port) 
         endpoint.sin6_addr.s6_addr[10] = 0xff;
         endpoint.sin6_addr.s6_addr[11] = 0xff;
 
-        std::memcpy(
-            &endpoint.sin6_addr.s6_addr[12],
-            &ipv4_address,
-            sizeof(ipv4_address)
-        );
+        std::memcpy(&endpoint.sin6_addr.s6_addr[12], &ipv4_address, sizeof(ipv4_address));
 
         return endpoint;
     }
@@ -86,15 +82,9 @@ UDPEndpoint convert_endpoint(const sockaddr_storage& source) {
     }
 
     if (source.ss_family == AF_INET) {
-        const auto* endpoint =
-            reinterpret_cast<const sockaddr_in*>(&source);
+        const auto* endpoint = reinterpret_cast<const sockaddr_in*>(&source);
 
-        if (::inet_ntop(
-                AF_INET,
-                &endpoint->sin_addr,
-                address_buffer,
-                INET_ADDRSTRLEN
-            ) == nullptr) {
+        if (::inet_ntop(AF_INET, &endpoint->sin_addr, address_buffer, INET_ADDRSTRLEN) == nullptr) {
             throw_socket_error("Failed to convert IPv4 address");
         }
 
@@ -111,11 +101,7 @@ UDPEndpoint convert_endpoint(const sockaddr_storage& source) {
 
 UDPSocket::UDPSocket() : socket_fd(-1) {
 
-    socket_fd = ::socket(
-        AF_INET6,
-        SOCK_DGRAM,
-        0
-    );
+    socket_fd = ::socket(AF_INET6, SOCK_DGRAM, 0);
 
     if (socket_fd == -1) {
         throw_socket_error("Failed to create UDP socket");
@@ -124,13 +110,7 @@ UDPSocket::UDPSocket() : socket_fd(-1) {
     // Позволяваме IPv4 и IPv6 върху един socket.
     int ipv6_only = 0;
 
-    if (::setsockopt(
-            socket_fd,
-            IPPROTO_IPV6,
-            IPV6_V6ONLY,
-            &ipv6_only,
-            sizeof(ipv6_only)
-        ) == -1) {
+    if (::setsockopt(socket_fd, IPPROTO_IPV6, IPV6_V6ONLY, &ipv6_only, sizeof(ipv6_only)) == -1) {
 
         const int error = errno;
         close();
@@ -141,8 +121,7 @@ UDPSocket::UDPSocket() : socket_fd(-1) {
 
     const int flags = ::fcntl(socket_fd, F_GETFL, 0);
 
-    if (flags == -1 ||
-        ::fcntl(socket_fd, F_SETFL, flags | O_NONBLOCK) == -1) {
+    if (flags == -1 || ::fcntl(socket_fd, F_SETFL, flags | O_NONBLOCK) == -1) {
 
         const int error = errno;
         close();
@@ -172,14 +151,9 @@ void UDPSocket::bind(const std::string& address, std::uint16_t port) {
         throw std::logic_error("Cannot bind a closed UDP socket");
     }
 
-    const sockaddr_in6 endpoint =
-        make_ipv6_endpoint(address, port);
+    const sockaddr_in6 endpoint = make_ipv6_endpoint(address, port);
 
-    if (::bind(
-            socket_fd,
-            reinterpret_cast<const sockaddr*>(&endpoint),
-            sizeof(endpoint)
-        ) == -1) {
+    if (::bind(socket_fd, reinterpret_cast<const sockaddr*>(&endpoint), sizeof(endpoint)) == -1) {
         throw_socket_error("Failed to bind UDP socket");
     }
 }
@@ -199,14 +173,7 @@ std::optional<std::vector<std::uint8_t>> UDPSocket::receive(UDPEndpoint& sender)
     ssize_t received;
 
     do {
-        received = ::recvfrom(
-            socket_fd,
-            buffer.data(),
-            buffer.size(),
-            0,
-            reinterpret_cast<sockaddr*>(&source),
-            &source_length
-        );
+        received = ::recvfrom( socket_fd, buffer.data(), buffer.size(), 0, reinterpret_cast<sockaddr*>(&source), &source_length);
     } while (received == -1 && errno == EINTR);
 
     if (received == -1) {
@@ -234,14 +201,7 @@ bool UDPSocket::send(std::span<const std::uint8_t> data, const UDPEndpoint& dest
     ssize_t sent;
 
     do {
-        sent = ::sendto(
-            socket_fd,
-            data.data(),
-            data.size(),
-            0,
-            reinterpret_cast<const sockaddr*>(&endpoint),
-            sizeof(endpoint)
-        );
+        sent = ::sendto(socket_fd, data.data(), data.size(), 0, reinterpret_cast<const sockaddr*>(&endpoint), sizeof(endpoint));
     } while (sent == -1 && errno == EINTR);
 
     if (sent == -1) {
@@ -280,11 +240,7 @@ UDPEndpoint UDPSocket::local_endpoint() const {
     sockaddr_storage endpoint{};
     socklen_t endpoint_length = sizeof(endpoint);
 
-    if (::getsockname(
-            socket_fd,
-            reinterpret_cast<sockaddr*>(&endpoint),
-            &endpoint_length
-        ) == -1) {
+    if (::getsockname(socket_fd, reinterpret_cast<sockaddr*>(&endpoint), &endpoint_length) == -1) {
         throw_socket_error("Failed to get local UDP endpoint");
     }
 

@@ -24,6 +24,8 @@ struct ServerConfig {
     std::filesystem::path root_hints_path{"config/named.root"};
 
     bool cache_enabled{true};
+
+    std::size_t thread_count{4};
 };
 
 }

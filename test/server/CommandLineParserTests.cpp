@@ -282,3 +282,69 @@ TEST_CASE("CommandLineParser accepts IPv6 listening addresses", "[server][ipv6]"
     REQUIRE(config.listen_address == "::1");
     REQUIRE(config.listen_port == 5353);
 }
+
+TEST_CASE("CommandLineParser uses four worker threads by default", "[server]")
+{
+    const auto config = parse_arguments({
+        "dns_server"
+    });
+
+    REQUIRE(config.thread_count == 4);
+}
+
+TEST_CASE("CommandLineParser parses custom worker thread count", "[server]")
+{
+    const auto config = parse_arguments({
+        "dns_server",
+        "--threads", "8"
+    });
+
+    REQUIRE(config.thread_count == 8);
+}
+
+TEST_CASE("CommandLineParser rejects invalid worker thread counts", "[server]")
+{
+    SECTION("Zero threads")
+    {
+        REQUIRE_THROWS_AS(
+            parse_arguments({
+                "dns_server",
+                "--threads", "0"
+            }),
+            std::invalid_argument
+        );
+    }
+
+    SECTION("Non-numeric thread count")
+    {
+        REQUIRE_THROWS_AS(
+            parse_arguments({
+                "dns_server",
+                "--threads", "abc"
+            }),
+            std::invalid_argument
+        );
+    }
+
+    SECTION("Thread count with trailing characters")
+    {
+        REQUIRE_THROWS_AS(
+            parse_arguments({
+                "dns_server",
+                "--threads", "4abc"
+            }),
+            std::invalid_argument
+        );
+    }
+
+    SECTION("Missing thread count")
+    {
+        REQUIRE_THROWS_AS(
+            parse_arguments({
+                "dns_server",
+                "--threads"
+            }),
+            std::invalid_argument
+        );
+    }
+}

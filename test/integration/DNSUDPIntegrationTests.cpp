@@ -118,19 +118,7 @@ TEST_CASE("DNS server handles a DNS query over UDP", "[integration][dns][udp]") 
             runtime::DatagramCompletionHandler _completion
         ) {
             try {
-                auto request =
-                    dns_codec::decode_message(_packet);
-
-                // dns_handler.async_handle(
-                //     std::move(request),
-                //     [_completion = std::move(_completion)](
-                //         DNSMessage _response
-                //     ) mutable {
-                //         _completion(
-                //             dns_codec::encode_message(_response)
-                //         );
-                //     }
-                // );
+                auto request = dns_codec::decode_message(_packet);
                 
                 dns_handler.async_handle(
                     std::move(request),

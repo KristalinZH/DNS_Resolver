@@ -14,9 +14,7 @@ namespace {
 
 std::string uppercase(std::string _value) {
     for (char& character : _value) {
-        character = static_cast<char>(
-            std::toupper(static_cast<unsigned char>(character))
-        );
+        character = static_cast<char>(std::toupper(static_cast<unsigned char>(character)));
     }
 
     return _value;
@@ -25,11 +23,7 @@ std::string uppercase(std::string _value) {
 bool is_valid_ip_address(const std::string& _address, int _address_family) {
     std::array<unsigned char, 16> binary_address{};
 
-    return inet_pton(
-        _address_family,
-        _address.c_str(),
-        binary_address.data()
-    ) == 1;
+    return inet_pton(_address_family, _address.c_str(), binary_address.data()) == 1;
 }
 
 void parse_record(const std::string& _record, bool _owner_omitted, std::string& _previous_owner, std::vector<resolver::RootServer>& _servers) {
@@ -92,8 +86,7 @@ void parse_record(const std::string& _record, bool _owner_omitted, std::string& 
 
         const std::string& address = tokens[i + 1];
 
-        const int address_family =
-            record_type == "A" ? AF_INET : AF_INET6;
+        const int address_family = record_type == "A" ? AF_INET : AF_INET6;
 
         if (!is_valid_ip_address(address, address_family)) {
             return;
@@ -144,8 +137,7 @@ RootHints::RootHints(const std::filesystem::path& _file_path) {
             const std::size_t first_character =
                 line.find_first_not_of(" \t");
 
-            owner_omitted =
-                first_character != 0;
+            owner_omitted = first_character != 0;
         }
 
         // Parentheses allow a DNS record to span multiple lines.
@@ -169,12 +161,7 @@ RootHints::RootHints(const std::filesystem::path& _file_path) {
         logical_record += ' ';
 
         if (parenthesis_depth == 0) {
-            parse_record(
-                logical_record,
-                owner_omitted,
-                previous_owner,
-                root_servers
-            );
+            parse_record(logical_record, owner_omitted, previous_owner, root_servers);
 
             logical_record.clear();
         }
@@ -188,18 +175,12 @@ RootHints::RootHints(const std::filesystem::path& _file_path) {
 
     // Process a final record that does not use parentheses.
     if (!logical_record.empty() && parenthesis_depth == 0) {
-        parse_record(
-            logical_record,
-            owner_omitted,
-            previous_owner,
-            root_servers
-        );
+        parse_record(logical_record, owner_omitted, previous_owner, root_servers);
     }
 
     if (root_servers.empty()) {
         throw std::runtime_error(
-            "Root hints file contains no usable IPv4 or IPv6 addresses: " +
-            _file_path.string()
+            "Root hints file contains no usable IPv4 or IPv6 addresses: " + _file_path.string()
         );
     }
 }

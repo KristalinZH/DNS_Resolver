@@ -90,8 +90,7 @@ public:
     }
 };
 
-EventLoop::EventLoop(int _max_events) : impl(std::make_unique<Impl>(_max_events)) {
-}
+EventLoop::EventLoop(int _max_events) : impl(std::make_unique<Impl>(_max_events)) {}
 
 EventLoop::~EventLoop() {
     stop();
@@ -121,10 +120,7 @@ void EventLoop::register_io(int _fd, IOInterest _interest, IOHandler _handler) {
     impl->selector.add(_fd, readable, writable);
 
     try {
-        impl->registrations.emplace(
-            _fd,
-            Impl::Registration{std::move(_handler)}
-        );
+        impl->registrations.emplace(_fd, Impl::Registration{std::move(_handler)});
     }
     catch (...) {
         impl->selector.remove(_fd);

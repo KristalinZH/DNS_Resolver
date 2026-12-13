@@ -15,15 +15,10 @@ struct DecodedDNSQuestion {
 };
 
 [[nodiscard]]
-std::vector<std::uint8_t> encode_question(
-    const DNSQuestion& question
-);
+std::vector<std::uint8_t> encode_question(const DNSQuestion& question);
 
 [[nodiscard]]
-DecodedDNSQuestion decode_question(
-    std::span<const std::uint8_t> packet,
-    std::size_t offset
-);
+DecodedDNSQuestion decode_question(std::span<const std::uint8_t> packet, std::size_t offset);
 
 }
 

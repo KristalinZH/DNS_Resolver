@@ -124,12 +124,7 @@ std::vector<EpollReadyEvent> EpollSelector::wait(int timeout_ms) const {
     int ready_count;
 
     do {
-        ready_count = ::epoll_wait(
-            epoll_fd,
-            events.data(),
-            max_events,
-            timeout_ms
-        );
+        ready_count = ::epoll_wait(epoll_fd, events.data(), max_events, timeout_ms);
     } while (ready_count == -1 && errno == EINTR);
 
     if (ready_count == -1) {

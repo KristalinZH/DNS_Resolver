@@ -33,10 +33,7 @@ public:
 
     explicit Impl(EventLoop& _event_loop) : event_loop(_event_loop) {
 
-        timer_fd = timerfd_create(
-            CLOCK_MONOTONIC,
-            TFD_NONBLOCK | TFD_CLOEXEC
-        );
+        timer_fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
 
         if (timer_fd == -1) {
             throw std::system_error(
@@ -89,9 +86,7 @@ public:
 
         const TimerId id = next_id++;
 
-        auto timer = std::make_shared<Timer>(
-            Timer{id, _deadline, std::move(_callback)}
-        );
+        auto timer = std::make_shared<Timer>(Timer{id, _deadline, std::move(_callback)});
 
         active_timers.emplace(id, timer);
 
@@ -138,11 +133,7 @@ private:
 
     TimerId next_id{1};
 
-    std::priority_queue<
-        std::shared_ptr<Timer>,
-        std::vector<std::shared_ptr<Timer>>,
-        TimerCompare
-    > timers;
+    std::priority_queue<std::shared_ptr<Timer>, std::vector<std::shared_ptr<Timer>>, TimerCompare> timers;
 
     std::unordered_map<TimerId, std::shared_ptr<Timer>> active_timers;
 
@@ -152,10 +143,7 @@ private:
 
             const auto iterator = active_timers.find(timer->id);
 
-            if (
-                iterator != active_timers.end() &&
-                iterator->second == timer
-            ) {
+            if (iterator != active_timers.end() && iterator->second == timer) {
                 break;
             }
 
@@ -176,29 +164,16 @@ private:
                 remaining = std::chrono::nanoseconds(1);
             }
 
-            const auto seconds =
-                std::chrono::duration_cast<std::chrono::seconds>(
-                    remaining
-                );
+            const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(remaining);
 
-            const auto nanoseconds =
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    remaining - seconds
-                );
+            const auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(remaining - seconds);
 
-            specification.it_value.tv_sec =
-                static_cast<time_t>(seconds.count());
+            specification.it_value.tv_sec = static_cast<time_t>(seconds.count());
 
-            specification.it_value.tv_nsec =
-                static_cast<long>(nanoseconds.count());
+            specification.it_value.tv_nsec = static_cast<long>(nanoseconds.count());
         }
 
-        if (timerfd_settime(
-                timer_fd,
-                0,
-                &specification,
-                nullptr
-            ) == -1) {
+        if (timerfd_settime(timer_fd, 0, &specification, nullptr) == -1) {
             throw std::system_error(
                 errno,
                 std::system_category(),
@@ -223,20 +198,13 @@ private:
 
             discard_inactive_timers_locked();
 
-            while (
-                !timers.empty() &&
-                timers.top()->deadline <= now
-            ) {
+            while (!timers.empty() && timers.top()->deadline <= now) {
                 auto timer = timers.top();
                 timers.pop();
 
-                const auto iterator =
-                    active_timers.find(timer->id);
+                const auto iterator = active_timers.find(timer->id);
 
-                if (
-                    iterator == active_timers.end() ||
-                    iterator->second != timer
-                ) {
+                if (iterator == active_timers.end() || iterator->second != timer) {
                     continue;
                 }
 
@@ -259,11 +227,7 @@ private:
         std::uint64_t expirations{0};
 
         while (true) {
-            const auto result = ::read(
-                timer_fd,
-                &expirations,
-                sizeof(expirations)
-            );
+            const auto result = ::read(timer_fd, &expirations, sizeof(expirations));
 
             if (result == sizeof(expirations)) {
                 continue;

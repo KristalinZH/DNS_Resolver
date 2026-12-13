@@ -36,11 +36,7 @@ void EventFD::notify() {
     const std::uint64_t value = 1;
 
     while (true) {
-        const auto bytes_written = write(
-            fd,
-            &value,
-            sizeof(value)
-        );
+        const auto bytes_written = write(fd, &value, sizeof(value));
 
         if (bytes_written == sizeof(value)) {
             return;
@@ -73,11 +69,7 @@ std::uint64_t EventFD::drain() {
     std::uint64_t value = 0;
 
     while (true) {
-        const auto bytes_read = read(
-            fd,
-            &value,
-            sizeof(value)
-        );
+        const auto bytes_read = read(fd, &value, sizeof(value));
 
         if (bytes_read == sizeof(value)) {
             return value;

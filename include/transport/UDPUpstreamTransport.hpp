@@ -68,10 +68,7 @@ private:
 
     void handle_readable_event();
 
-    void handle_response(
-        std::vector<std::uint8_t> _response,
-        const network::UDPEndpoint& _sender
-    );
+    void handle_response(std::vector<std::uint8_t> _response, const network::UDPEndpoint& _sender);
 
     void handle_timeout(std::uint16_t _transaction_id);
 

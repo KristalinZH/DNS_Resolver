@@ -4,6 +4,7 @@
 #include "resolver/recursive/RecursiveResolver.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <algorithm>
 #include <fstream>
 #include <cstdint>
 #include <utility>
@@ -160,6 +161,58 @@ DNSResourceRecord make_a_record(const DNSName& _owner, std::uint8_t _first, std:
     };
 }
 
+DNSResourceRecord make_aaaa_record(
+    const DNSName& _owner,
+    const std::vector<std::uint8_t>& _address
+) {
+    return {
+        _owner,
+        DNSType::AAAA,
+        DNSClass::IN,
+        3600,
+        _address
+    };
+}
+
+DNSResourceRecord make_soa_record(const DNSName& _zone) {
+    auto rdata = dns_codec::encode_name(
+        DNSName("ns1.example.com")
+    );
+
+    const auto responsible_name = dns_codec::encode_name(
+        DNSName("hostmaster.example.com")
+    );
+
+    rdata.insert(
+        rdata.end(),
+        responsible_name.begin(),
+        responsible_name.end()
+    );
+
+    // Serial, refresh, retry, expire, minimum.
+    const std::vector<std::uint8_t> soa_values{
+        0, 0, 0, 1,
+        0, 0, 0, 2,
+        0, 0, 0, 3,
+        0, 0, 0, 4,
+        0, 0, 0, 5
+    };
+
+    rdata.insert(
+        rdata.end(),
+        soa_values.begin(),
+        soa_values.end()
+    );
+
+    return {
+        _zone,
+        DNSType::SOA,
+        DNSClass::IN,
+        3600,
+        std::move(rdata)
+    };
+}
+
 resolver::UpstreamResult make_success(const DNSMessage& _response) {
     return {
         resolver::UpstreamStatus::success,
@@ -173,13 +226,13 @@ DNSMessage make_com_referral(const DNSMessage& _query) {
     response.authorities.push_back(
         make_ns_record(
             DNSName("com"),
-            DNSName("a.gtld-servers.net")
+            DNSName("a.gtld-servers.com")
         )
     );
 
     response.additionals.push_back(
         make_a_record(
-            DNSName("a.gtld-servers.net"),
+            DNSName("a.gtld-servers.com"),
             192, 5, 6, 30
         )
     );
@@ -419,52 +472,6 @@ TEST_CASE("RecursiveResolver returns NXDOMAIN from upstream", "[recursiveresolve
     REQUIRE(received_response.answers.empty());
     REQUIRE(transport.pending_queries.empty());
 }
-
-// TEST_CASE("RecursiveResolver returns SERVFAIL when referral has no usable glue", "[recursiveresolver]") {
-//     TemporaryFile root_hints_file(
-//         "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
-//     );
-
-//     resolver::RootHints root_hints(root_hints_file.get_path());
-//     MockUpstreamTransport transport;
-
-//     resolver::RecursiveResolver resolver(transport, root_hints);
-
-//     const auto request = make_request();
-
-//     bool completed = false;
-//     DNSMessage received_response;
-
-//     resolver.async_resolve(
-//         request,
-//         [&](DNSMessage _response) {
-//             completed = true;
-//             received_response = std::move(_response);
-//         }
-//     );
-
-//     const auto query = transport.decode_next_query();
-
-//     DNSMessage referral = make_upstream_response(query);
-
-//     referral.authorities.push_back(
-//         make_ns_record(
-//             DNSName("com"),
-//             DNSName("a.gtld-servers.net")
-//         )
-//     );
-
-//     // No corresponding A glue record is provided.
-//     transport.respond_next(make_success(referral));
-
-//     REQUIRE(completed);
-//     REQUIRE(received_response.header.is_response);
-//     REQUIRE(received_response.header.response_code == 2);
-//     REQUIRE(received_response.header.id == request.header.id);
-//     REQUIRE(received_response.answers.empty());
-//     REQUIRE(transport.pending_queries.empty());
-//     REQUIRE(transport.call_count == 1);
-// }
 
 TEST_CASE("RecursiveResolver resolves nameserver address when referral has no glue", "[recursiveresolver]") {
     TemporaryFile root_hints_file(
@@ -1115,5 +1122,595 @@ TEST_CASE("RecursiveResolver returns FORMERR when request has multiple questions
     REQUIRE(received_response.questions[2].name == DNSName("example.net"));
 
     REQUIRE(transport.call_count == 0);
+    REQUIRE(transport.pending_queries.empty());
+}
+
+TEST_CASE("RecursiveResolver returns authoritative NODATA response", "[recursiveresolver]") {
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver resolver(transport, root_hints);
+
+    const auto request = make_request();
+
+    bool completed = false;
+    DNSMessage received_response;
+
+    resolver.async_resolve(
+        request,
+        [&](DNSMessage _response) {
+            completed = true;
+            received_response = std::move(_response);
+        }
+    );
+
+    REQUIRE(transport.call_count == 1);
+
+    const auto query = transport.decode_next_query();
+
+    DNSMessage nodata_response = make_upstream_response(query);
+
+    nodata_response.header.authoritative_answer = true;
+
+    nodata_response.authorities.push_back(
+        make_soa_record(DNSName("example.com"))
+    );
+
+    transport.respond_next(make_success(nodata_response));
+
+    REQUIRE(completed);
+    REQUIRE(received_response.header.is_response);
+    REQUIRE(received_response.header.response_code == 0);
+    REQUIRE(received_response.header.authoritative_answer);
+    REQUIRE(received_response.header.id == request.header.id);
+
+    REQUIRE(received_response.questions.size() == 1);
+    REQUIRE(
+        received_response.questions.front().name ==
+        request.questions.front().name
+    );
+
+    REQUIRE(received_response.answers.empty());
+    REQUIRE(received_response.authorities.size() == 1);
+    REQUIRE(received_response.authorities.front().type == DNSType::SOA);
+    REQUIRE(
+        received_response.authorities.front().name ==
+        DNSName("example.com")
+    );
+
+    REQUIRE(transport.call_count == 1);
+    REQUIRE(transport.pending_queries.empty());
+}
+
+
+TEST_CASE("RecursiveResolver rejects NODATA with unrelated SOA zone", "[recursiveresolver]") {
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver resolver(transport, root_hints);
+
+    const auto request = make_request();
+
+    bool completed = false;
+    DNSMessage received_response;
+
+    resolver.async_resolve(
+        request,
+        [&](DNSMessage _response) {
+            completed = true;
+            received_response = std::move(_response);
+        }
+    );
+
+    const auto query = transport.decode_next_query();
+
+    DNSMessage upstream_response = make_upstream_response(query);
+
+    upstream_response.header.authoritative_answer = true;
+
+    upstream_response.authorities.push_back(
+        make_soa_record(DNSName("other.net"))
+    );
+
+    transport.respond_next(make_success(upstream_response));
+
+    REQUIRE(completed);
+    REQUIRE(received_response.header.is_response);
+    REQUIRE(received_response.header.response_code == 2);
+    REQUIRE(received_response.header.id == request.header.id);
+
+    REQUIRE(received_response.answers.empty());
+    REQUIRE(transport.call_count == 1);
+    REQUIRE(transport.pending_queries.empty());
+}
+
+
+TEST_CASE("RecursiveResolver rejects non-authoritative NODATA response", "[recursiveresolver]") {
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver resolver(transport, root_hints);
+
+    const auto request = make_request();
+
+    bool completed = false;
+    DNSMessage received_response;
+
+    resolver.async_resolve(
+        request,
+        [&](DNSMessage _response) {
+            completed = true;
+            received_response = std::move(_response);
+        }
+    );
+
+    const auto query = transport.decode_next_query();
+
+    DNSMessage upstream_response = make_upstream_response(query);
+
+    // SOA is present, but AA is false.
+    upstream_response.authorities.push_back(
+        make_soa_record(DNSName("example.com"))
+    );
+
+    transport.respond_next(make_success(upstream_response));
+
+    REQUIRE(completed);
+    REQUIRE(received_response.header.is_response);
+    REQUIRE(received_response.header.response_code == 2);
+    REQUIRE(received_response.header.id == request.header.id);
+
+    REQUIRE(received_response.answers.empty());
+    REQUIRE(transport.call_count == 1);
+    REQUIRE(transport.pending_queries.empty());
+}
+
+TEST_CASE("RecursiveResolver ignores glue outside the current authoritative zone", "[recursiveresolver]") {
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver resolver(transport, root_hints);
+
+    const auto request = make_request();
+
+    resolver.async_resolve(
+        request,
+        [](DNSMessage) {}
+    );
+
+    REQUIRE(transport.call_count == 1);
+
+    // Step 1: Root refers us to .com.
+    auto root_query = transport.decode_next_query();
+
+    DNSMessage root_referral = make_upstream_response(root_query);
+
+    root_referral.authorities.push_back(
+        make_ns_record(
+            DNSName("com"),
+            DNSName("a.gtld-servers.net")
+        )
+    );
+
+    root_referral.additionals.push_back(
+        make_a_record(
+            DNSName("a.gtld-servers.net"),
+            192, 5, 6, 30
+        )
+    );
+
+    transport.respond_next(make_success(root_referral));
+
+    REQUIRE(transport.call_count == 2);
+
+    REQUIRE(
+        transport.next_query().destination.address == "192.5.6.30"
+    );
+
+    // Step 2: The .com server refers us to example.com,
+    // but provides glue for an out-of-bailiwick nameserver.
+    auto tld_query = transport.decode_next_query();
+
+    DNSMessage tld_referral = make_upstream_response(tld_query);
+
+    tld_referral.authorities.push_back(
+        make_ns_record(
+            DNSName("example.com"),
+            DNSName("ns1.external.net")
+        )
+    );
+
+    tld_referral.additionals.push_back(
+        make_a_record(
+            DNSName("ns1.external.net"),
+            203, 0, 113, 99
+        )
+    );
+
+    transport.respond_next(make_success(tld_referral));
+
+    // Step 3: The resolver must resolve ns1.external.net
+    // independently, rather than trusting the supplied glue.
+    REQUIRE(transport.call_count == 3);
+
+    auto nameserver_query = transport.decode_next_query();
+
+    REQUIRE(
+        transport.next_query().destination.address == "192.0.2.1"
+    );
+
+    REQUIRE(nameserver_query.questions.size() == 1);
+    REQUIRE(
+        nameserver_query.questions.front().name ==
+        DNSName("ns1.external.net")
+    );
+    REQUIRE(
+        nameserver_query.questions.front().type == DNSType::A
+    );
+
+    REQUIRE(
+        transport.next_query().destination.address != "203.0.113.99"
+    );
+}
+
+TEST_CASE("RecursiveResolver accepts valid in-bailiwick AAAA glue", "[recursiveresolver]") {
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver resolver(transport, root_hints);
+
+    const auto request = make_request();
+
+    resolver.async_resolve(
+        request,
+        [](DNSMessage) {}
+    );
+
+    REQUIRE(transport.call_count == 1);
+
+    const auto root_query = transport.decode_next_query();
+
+    DNSMessage referral = make_upstream_response(root_query);
+
+    referral.authorities.push_back(
+        make_ns_record(
+            DNSName("com"),
+            DNSName("ns1.com")
+        )
+    );
+
+    referral.additionals.push_back(
+        make_aaaa_record(
+            DNSName("ns1.com"),
+            {
+                0x20, 0x01, 0x0d, 0xb8,
+                0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x53
+            }
+        )
+    );
+
+    transport.respond_next(make_success(referral));
+
+    // The valid IPv6 glue should be used directly.
+    REQUIRE(transport.call_count == 2);
+    REQUIRE(
+        transport.next_query().destination.address == "2001:db8::53"
+    );
+
+    const auto next_query = transport.decode_next_query();
+
+    REQUIRE(next_query.questions.size() == 1);
+    REQUIRE(
+        next_query.questions.front().name ==
+        DNSName("www.example.com")
+    );
+}
+
+TEST_CASE("RecursiveResolver ignores A glue with invalid RDATA length", "[recursiveresolver]") {
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver resolver(transport, root_hints);
+
+    const auto request = make_request();
+
+    resolver.async_resolve(
+        request,
+        [](DNSMessage) {}
+    );
+
+    REQUIRE(transport.call_count == 1);
+
+    const auto root_query = transport.decode_next_query();
+
+    DNSMessage referral = make_upstream_response(root_query);
+
+    referral.authorities.push_back(
+        make_ns_record(
+            DNSName("com"),
+            DNSName("ns1.com")
+        )
+    );
+
+    // An A record must contain exactly four bytes.
+    referral.additionals.push_back({
+        DNSName("ns1.com"),
+        DNSType::A,
+        DNSClass::IN,
+        3600,
+        {192, 0, 2}
+    });
+
+    transport.respond_next(make_success(referral));
+
+    // The malformed glue must be ignored, triggering
+    // an independent nameserver address lookup.
+    REQUIRE(transport.call_count == 2);
+
+    const auto nameserver_query = transport.decode_next_query();
+
+    REQUIRE(
+        transport.next_query().destination.address == "192.0.2.1"
+    );
+
+    REQUIRE(
+        nameserver_query.questions.front().name ==
+        DNSName("ns1.com")
+    );
+
+    REQUIRE(nameserver_query.questions.front().type == DNSType::A);
+}
+
+
+TEST_CASE("RecursiveResolver adds EDNS OPT record to upstream query", "[recursiveresolver]")
+{
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver recursive_resolver(
+        transport,
+        root_hints
+    );
+
+    const DNSMessage request = make_request();
+
+    recursive_resolver.async_resolve(
+        request,
+        [](DNSMessage) {}
+    );
+
+    REQUIRE(transport.call_count == 1);
+
+    const DNSMessage upstream_query = transport.decode_next_query();
+
+    // Iterative queries must not request recursion from upstream.
+    CHECK_FALSE(upstream_query.header.recursion_desired);
+
+    // Exactly one OPT record must be present.
+    REQUIRE(
+        std::count_if(
+            upstream_query.additionals.begin(),
+            upstream_query.additionals.end(),
+            [](const DNSResourceRecord& record) {
+                return record.type == DNSType::OPT;
+            }
+        ) == 1
+    );
+
+    const auto opt = std::find_if(
+        upstream_query.additionals.begin(),
+        upstream_query.additionals.end(),
+        [](const DNSResourceRecord& record) {
+            return record.type == DNSType::OPT;
+        }
+    );
+
+    REQUIRE(opt != upstream_query.additionals.end());
+
+    CHECK(opt->name.is_root());
+    CHECK(static_cast<std::uint16_t>(opt->record_class) == 1232);
+    CHECK(opt->ttl == 0);
+    CHECK(opt->rdata.empty());
+}
+
+
+TEST_CASE("RecursiveResolver includes EDNS OPT in every iterative query", "[recursiveresolver]")
+{
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(root_hints_file.get_path());
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver recursive_resolver(
+        transport,
+        root_hints
+    );
+
+    const DNSMessage request = make_request();
+
+    recursive_resolver.async_resolve(
+        request,
+        [](DNSMessage) {}
+    );
+
+    REQUIRE(transport.call_count == 1);
+
+    // Inspect the first query sent to the root server.
+    const DNSMessage first_query = transport.decode_next_query();
+
+    CHECK(
+        std::count_if(
+            first_query.additionals.begin(),
+            first_query.additionals.end(),
+            [](const DNSResourceRecord& record) {
+                return record.type == DNSType::OPT;
+            }
+        ) == 1
+    );
+
+    // Simulate a referral from the root server to the .com server.
+    transport.respond_next(
+        make_success(make_com_referral(first_query))
+    );
+
+    REQUIRE(transport.call_count == 2);
+
+    // Inspect the next iterative query.
+    const DNSMessage second_query = transport.decode_next_query();
+
+    CHECK_FALSE(second_query.header.recursion_desired);
+
+    REQUIRE(
+        std::count_if(
+            second_query.additionals.begin(),
+            second_query.additionals.end(),
+            [](const DNSResourceRecord& record) {
+                return record.type == DNSType::OPT;
+            }
+        ) == 1
+    );
+
+    const auto opt = std::find_if(
+        second_query.additionals.begin(),
+        second_query.additionals.end(),
+        [](const DNSResourceRecord& record) {
+            return record.type == DNSType::OPT;
+        }
+    );
+
+    REQUIRE(opt != second_query.additionals.end());
+
+    CHECK(opt->name.is_root());
+    CHECK(static_cast<std::uint16_t>(opt->record_class) == 1232);
+    CHECK(opt->ttl == 0);
+    CHECK(opt->rdata.empty());
+}
+
+TEST_CASE("RecursiveResolver accepts sibling glue from root referral", "[recursiveresolver]") {
+    TemporaryFile root_hints_file(
+        "a.root-servers.net. 3600000 IN A 192.0.2.1\n"
+    );
+
+    resolver::RootHints root_hints(
+        root_hints_file.get_path()
+    );
+
+    MockUpstreamTransport transport;
+
+    resolver::RecursiveResolver resolver(
+        transport,
+        root_hints
+    );
+
+    const auto request = make_request();
+
+    bool completed = false;
+    DNSMessage received_response;
+
+    resolver.async_resolve(
+        request,
+        [&](DNSMessage response) {
+            completed = true;
+            received_response = std::move(response);
+        }
+    );
+
+    REQUIRE(transport.call_count == 1);
+
+    auto root_query = transport.decode_next_query();
+
+    // Root referral for .com.
+    // The NS server is in .net, not in .com.
+    auto root_response = make_upstream_response(root_query);
+
+    root_response.authorities.push_back(
+        make_ns_record(
+            DNSName("com"),
+            DNSName("a.gtld-servers.net")
+        )
+    );
+
+    root_response.additionals.push_back(
+        make_a_record(
+            DNSName("a.gtld-servers.net"),
+            192, 5, 6, 30
+        )
+    );
+
+    transport.respond_next(
+        make_success(root_response)
+    );
+
+    // The resolver must use the sibling glue address,
+    // instead of trying to resolve the NS name independently.
+    REQUIRE(transport.call_count == 2);
+    REQUIRE_FALSE(transport.pending_queries.empty());
+
+    REQUIRE(
+        transport.next_query().destination.address == "192.5.6.30"
+    );
+
+    auto tld_query = transport.decode_next_query();
+
+    // The .com server refers us to the authoritative server.
+    transport.respond_next(
+        make_success(make_example_com_referral(tld_query))
+    );
+
+    REQUIRE(transport.call_count == 3);
+
+    auto authoritative_query = transport.decode_next_query();
+
+    REQUIRE(
+        transport.next_query().destination.address == "192.0.2.53"
+    );
+
+    // The authoritative server returns the final answer.
+    transport.respond_next(
+        make_success(make_final_response(authoritative_query))
+    );
+
+    REQUIRE(completed);
+    REQUIRE(received_response.header.is_response);
+    REQUIRE(received_response.header.response_code == 0);
+    REQUIRE(received_response.answers.size() == 1);
+
+    REQUIRE(
+        received_response.answers[0].rdata ==
+        std::vector<std::uint8_t>{203, 0, 113, 10}
+    );
+
     REQUIRE(transport.pending_queries.empty());
 }

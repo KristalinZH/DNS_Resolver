@@ -57,10 +57,7 @@ DNSName::DNSName(std::string_view name) {
     while (label_start < name.size()) {
         const std::size_t dot_position = name.find('.', label_start);
 
-        const std::size_t label_end =
-            dot_position == std::string_view::npos
-                ? name.size()
-                : dot_position;
+        const std::size_t label_end = dot_position == std::string_view::npos ? name.size() : dot_position;
 
         const std::size_t label_length = label_end - label_start;
 
@@ -73,11 +70,9 @@ DNSName::DNSName(std::string_view name) {
         }
 
         for (std::size_t i = label_start; i < label_end; ++i) {
-            const unsigned char character =
-                static_cast<unsigned char>(name[i]);
+            const unsigned char character = static_cast<unsigned char>(name[i]);
 
-            if (character < 0x21 || character > 0x7E ||
-                character == '\\') {
+            if (character < 0x21 || character > 0x7E || character == '\\') {
                 throw std::invalid_argument(
                     "DNS label contains an unsupported character"
                 );
