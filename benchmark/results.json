@@ -1,0 +1,1118 @@
+{
+  "metadata": {
+    "timestamp": "2026-12-14T20:51:16Z",
+    "hostname": "f4a41cb1fcc9",
+    "platform": "Linux-5.15.153.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "cpu_count": 32,
+    "binary": "./build/bin/dns_server",
+    "defaults": {
+      "upstream": "8.8.8.8",
+      "root_hints": "config/named.root",
+      "port": 5353
+    },
+    "has_dnsperf": true,
+    "quick_mode": false
+  },
+  "experiments": {
+    "exp1_modes_and_cache": {
+      "forwarding": {
+        "cold": {
+          "sent": 8,
+          "completed": 8,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 0.4013,
+          "qps": 19.94,
+          "latency_ms": {
+            "min": 24.274,
+            "avg": 50.053,
+            "p50": 59.881,
+            "p95": 83.707,
+            "p99": 83.707,
+            "max": 83.707
+          },
+          "rcodes": {
+            "NOERROR": 8
+          },
+          "nodata_responses": 0,
+          "per_domain": [
+            {
+              "domain": "example.com",
+              "qtype": "A",
+              "latency_ms": 60.681588016450405,
+              "rcode": "NOERROR",
+              "answers": 2
+            },
+            {
+              "domain": "google.com",
+              "qtype": "A",
+              "latency_ms": 83.7072299909778,
+              "rcode": "NOERROR",
+              "answers": 1
+            },
+            {
+              "domain": "cloudflare.com",
+              "qtype": "A",
+              "latency_ms": 53.642778017092496,
+              "rcode": "NOERROR",
+              "answers": 2
+            },
+            {
+              "domain": "github.com",
+              "qtype": "A",
+              "latency_ms": 69.50018901261501,
+              "rcode": "NOERROR",
+              "answers": 1
+            },
+            {
+              "domain": "wikipedia.org",
+              "qtype": "A",
+              "latency_ms": 24.274433992104605,
+              "rcode": "NOERROR",
+              "answers": 1
+            },
+            {
+              "domain": "ietf.org",
+              "qtype": "A",
+              "latency_ms": 59.881010005483404,
+              "rcode": "NOERROR",
+              "answers": 2
+            },
+            {
+              "domain": "mozilla.org",
+              "qtype": "A",
+              "latency_ms": 24.342647986486554,
+              "rcode": "NOERROR",
+              "answers": 1
+            },
+            {
+              "domain": "python.org",
+              "qtype": "A",
+              "latency_ms": 24.391112994635478,
+              "rcode": "NOERROR",
+              "answers": 4
+            }
+          ]
+        },
+        "warm": {
+          "sent": 20000,
+          "completed": 20000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 1.4458,
+          "qps": 13833.65,
+          "latency_ms": {
+            "min": 0.068,
+            "avg": 1.124,
+            "p50": 1.065,
+            "p95": 2.065,
+            "p99": 2.619,
+            "max": 4.097
+          },
+          "rcodes": {
+            "NOERROR": 20000
+          },
+          "nodata_responses": 0,
+          "warmed_domain_count": 8
+        },
+        "no_cache": {
+          "sent": 200,
+          "completed": 200,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 1.0662,
+          "qps": 187.57,
+          "latency_ms": {
+            "min": 22.896,
+            "avg": 38.01,
+            "p50": 27.857,
+            "p95": 59.214,
+            "p99": 73.657,
+            "max": 104.609
+          },
+          "rcodes": {
+            "NOERROR": 200
+          },
+          "nodata_responses": 0
+        }
+      },
+      "recursive": {
+        "cold": {
+          "sent": 8,
+          "completed": 8,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 4.2258,
+          "qps": 1.89,
+          "latency_ms": {
+            "min": 146.484,
+            "avg": 528.078,
+            "p50": 464.044,
+            "p95": 1359.934,
+            "p99": 1359.934,
+            "max": 1359.934
+          },
+          "rcodes": {
+            "NOERROR": 8
+          },
+          "nodata_responses": 0,
+          "per_domain": [
+            {
+              "domain": "example.com",
+              "qtype": "A",
+              "latency_ms": 160.3525919781532,
+              "rcode": "NOERROR",
+              "answers": 2
+            },
+            {
+              "domain": "google.com",
+              "qtype": "A",
+              "latency_ms": 202.24007999058813,
+              "rcode": "NOERROR",
+              "answers": 1
+            },
+            {
+              "domain": "cloudflare.com",
+              "qtype": "A",
+              "latency_ms": 146.48386000772007,
+              "rcode": "NOERROR",
+              "answers": 2
+            },
+            {
+              "domain": "github.com",
+              "qtype": "A",
+              "latency_ms": 1359.9343929963652,
+              "rcode": "NOERROR",
+              "answers": 1
+            },
+            {
+              "domain": "wikipedia.org",
+              "qtype": "A",
+              "latency_ms": 304.0911110001616,
+              "rcode": "NOERROR",
+              "answers": 1
+            },
+            {
+              "domain": "ietf.org",
+              "qtype": "A",
+              "latency_ms": 464.04381800675765,
+              "rcode": "NOERROR",
+              "answers": 2
+            },
+            {
+              "domain": "mozilla.org",
+              "qtype": "A",
+              "latency_ms": 902.9384670138825,
+              "rcode": "NOERROR",
+              "answers": 1
+            },
+            {
+              "domain": "python.org",
+              "qtype": "A",
+              "latency_ms": 684.5420929894317,
+              "rcode": "NOERROR",
+              "answers": 4
+            }
+          ]
+        },
+        "warm": {
+          "sent": 20000,
+          "completed": 20000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 1.4689,
+          "qps": 13615.44,
+          "latency_ms": {
+            "min": 0.067,
+            "avg": 1.149,
+            "p50": 1.082,
+            "p95": 2.129,
+            "p99": 2.714,
+            "max": 7.078
+          },
+          "rcodes": {
+            "NOERROR": 20000
+          },
+          "nodata_responses": 0,
+          "warmed_domain_count": 8
+        },
+        "no_cache": {
+          "sent": 48,
+          "completed": 48,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 7.0758,
+          "qps": 6.78,
+          "latency_ms": {
+            "min": 141.931,
+            "avg": 519.881,
+            "p50": 300.34,
+            "p95": 1354.056,
+            "p99": 1362.358,
+            "max": 1362.358
+          },
+          "rcodes": {
+            "NOERROR": 48
+          },
+          "nodata_responses": 0
+        }
+      }
+    },
+    "exp2_thread_scaling": {
+      "forwarding": {
+        "1": {
+          "tool": "dnsperf",
+          "family": "inet",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 323932,
+          "completed": 323932,
+          "lost": 0,
+          "qps": 53966.36,
+          "latency_ms": {
+            "min": 0.054,
+            "avg": 1.832,
+            "max": 3.166,
+            "stddev": 0.118
+          },
+          "rcodes": {
+            "NOERROR": 323932
+          },
+          "all_runs_qps": [
+            54405.22,
+            53405.27,
+            53966.36
+          ]
+        },
+        "2": {
+          "tool": "dnsperf",
+          "family": "inet",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 548906,
+          "completed": 548906,
+          "lost": 0,
+          "qps": 91458.33,
+          "latency_ms": {
+            "min": 0.034,
+            "avg": 1.068,
+            "max": 2.543,
+            "stddev": 0.073
+          },
+          "rcodes": {
+            "NOERROR": 548906
+          },
+          "all_runs_qps": [
+            92321.94,
+            91458.33,
+            90339.43
+          ]
+        },
+        "4": {
+          "tool": "dnsperf",
+          "family": "inet",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 439339,
+          "completed": 439339,
+          "lost": 0,
+          "qps": 73214.43,
+          "latency_ms": {
+            "min": 0.072,
+            "avg": 1.337,
+            "max": 3.926,
+            "stddev": 0.604
+          },
+          "rcodes": {
+            "NOERROR": 439339
+          },
+          "all_runs_qps": [
+            57396.19,
+            73214.43,
+            143255.13
+          ]
+        },
+        "8": {
+          "tool": "dnsperf",
+          "family": "inet",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 331696,
+          "completed": 331696,
+          "lost": 0,
+          "qps": 55277.07,
+          "latency_ms": {
+            "min": 0.045,
+            "avg": 1.782,
+            "max": 3.098,
+            "stddev": 0.165
+          },
+          "rcodes": {
+            "NOERROR": 331696
+          },
+          "all_runs_qps": [
+            55277.07,
+            55395.04,
+            55129.78
+          ]
+        }
+      },
+      "recursive": {
+        "1": {
+          "tool": "dnsperf",
+          "family": "inet",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 239888,
+          "completed": 239888,
+          "lost": 0,
+          "qps": 39961.42,
+          "latency_ms": {
+            "min": 0.056,
+            "avg": 2.48,
+            "max": 5.086,
+            "stddev": 0.161
+          },
+          "rcodes": {
+            "NOERROR": 239888
+          },
+          "all_runs_qps": [
+            39961.42,
+            39818.1,
+            40132.2
+          ]
+        },
+        "2": {
+          "tool": "dnsperf",
+          "family": "inet",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 428155,
+          "completed": 428155,
+          "lost": 0,
+          "qps": 71331.95,
+          "latency_ms": {
+            "min": 0.058,
+            "avg": 1.378,
+            "max": 2.6,
+            "stddev": 0.106
+          },
+          "rcodes": {
+            "NOERROR": 428155
+          },
+          "all_runs_qps": [
+            71022.14,
+            71331.95,
+            71686.57
+          ]
+        },
+        "4": {
+          "tool": "dnsperf",
+          "family": "inet",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 644895,
+          "completed": 644895,
+          "lost": 0,
+          "qps": 107459.0,
+          "latency_ms": {
+            "min": 0.059,
+            "avg": 0.902,
+            "max": 4.046,
+            "stddev": 0.099
+          },
+          "rcodes": {
+            "NOERROR": 644895
+          },
+          "all_runs_qps": [
+            108946.88,
+            107459.0,
+            106413.57
+          ]
+        },
+        "8": {
+          "tool": "dnsperf",
+          "family": "inet",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 316288,
+          "completed": 316288,
+          "lost": 0,
+          "qps": 52706.73,
+          "latency_ms": {
+            "min": 0.077,
+            "avg": 1.871,
+            "max": 4.248,
+            "stddev": 0.146
+          },
+          "rcodes": {
+            "NOERROR": 316288
+          },
+          "all_runs_qps": [
+            53513.84,
+            52706.73,
+            52394.74
+          ]
+        }
+      }
+    },
+    "exp3_concurrency_sweep": {
+      "1": {
+        "sent": 12000,
+        "completed": 12000,
+        "timeouts": 0,
+        "errors": 0,
+        "elapsed_s": 0.9989,
+        "qps": 12013.57,
+        "latency_ms": {
+          "min": 0.06,
+          "avg": 0.078,
+          "p50": 0.071,
+          "p95": 0.113,
+          "p99": 0.173,
+          "max": 0.695
+        },
+        "rcodes": {
+          "NOERROR": 12000
+        },
+        "nodata_responses": 0
+      },
+      "4": {
+        "sent": 12000,
+        "completed": 12000,
+        "timeouts": 0,
+        "errors": 0,
+        "elapsed_s": 0.5177,
+        "qps": 23181.38,
+        "latency_ms": {
+          "min": 0.055,
+          "avg": 0.165,
+          "p50": 0.149,
+          "p95": 0.295,
+          "p99": 0.402,
+          "max": 0.963
+        },
+        "rcodes": {
+          "NOERROR": 12000
+        },
+        "nodata_responses": 0
+      },
+      "8": {
+        "sent": 12000,
+        "completed": 12000,
+        "timeouts": 0,
+        "errors": 0,
+        "elapsed_s": 0.9294,
+        "qps": 12911.59,
+        "latency_ms": {
+          "min": 0.071,
+          "avg": 0.608,
+          "p50": 0.57,
+          "p95": 1.08,
+          "p99": 1.388,
+          "max": 2.522
+        },
+        "rcodes": {
+          "NOERROR": 12000
+        },
+        "nodata_responses": 0
+      },
+      "16": {
+        "sent": 12000,
+        "completed": 12000,
+        "timeouts": 0,
+        "errors": 0,
+        "elapsed_s": 0.8848,
+        "qps": 13562.48,
+        "latency_ms": {
+          "min": 0.096,
+          "avg": 1.157,
+          "p50": 1.087,
+          "p95": 2.13,
+          "p99": 2.714,
+          "max": 4.634
+        },
+        "rcodes": {
+          "NOERROR": 12000
+        },
+        "nodata_responses": 0
+      },
+      "32": {
+        "sent": 12000,
+        "completed": 12000,
+        "timeouts": 0,
+        "errors": 0,
+        "elapsed_s": 0.8851,
+        "qps": 13557.68,
+        "latency_ms": {
+          "min": 0.058,
+          "avg": 2.294,
+          "p50": 2.228,
+          "p95": 4.328,
+          "p99": 5.542,
+          "max": 9.182
+        },
+        "rcodes": {
+          "NOERROR": 12000
+        },
+        "nodata_responses": 0
+      },
+      "64": {
+        "sent": 12000,
+        "completed": 12000,
+        "timeouts": 0,
+        "errors": 0,
+        "elapsed_s": 0.8893,
+        "qps": 13493.11,
+        "latency_ms": {
+          "min": 0.068,
+          "avg": 4.366,
+          "p50": 4.194,
+          "p95": 8.399,
+          "p99": 11.018,
+          "max": 21.17
+        },
+        "rcodes": {
+          "NOERROR": 12000
+        },
+        "nodata_responses": 0
+      }
+    },
+    "exp4_record_types": {
+      "A_example.com": {
+        "domain": "example.com",
+        "qtype": "A",
+        "cold_ms": 156.0,
+        "cold_rcode": "NOERROR",
+        "cold_answers": 2,
+        "warm": {
+          "sent": 1000,
+          "completed": 1000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 0.0447,
+          "qps": 22371.72,
+          "latency_ms": {
+            "min": 0.064,
+            "avg": 0.163,
+            "p50": 0.134,
+            "p95": 0.295,
+            "p99": 0.662,
+            "max": 2.513
+          },
+          "rcodes": {
+            "NOERROR": 1000
+          },
+          "nodata_responses": 0
+        }
+      },
+      "AAAA_google.com": {
+        "domain": "google.com",
+        "qtype": "AAAA",
+        "cold_ms": 188.088,
+        "cold_rcode": "NOERROR",
+        "cold_answers": 1,
+        "warm": {
+          "sent": 1000,
+          "completed": 1000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 0.0463,
+          "qps": 21621.26,
+          "latency_ms": {
+            "min": 0.06,
+            "avg": 0.17,
+            "p50": 0.141,
+            "p95": 0.321,
+            "p99": 0.677,
+            "max": 2.265
+          },
+          "rcodes": {
+            "NOERROR": 1000
+          },
+          "nodata_responses": 0
+        }
+      },
+      "MX_google.com": {
+        "domain": "google.com",
+        "qtype": "MX",
+        "cold_ms": 189.693,
+        "cold_rcode": "NOERROR",
+        "cold_answers": 1,
+        "warm": {
+          "sent": 1000,
+          "completed": 1000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 0.0485,
+          "qps": 20636.07,
+          "latency_ms": {
+            "min": 0.067,
+            "avg": 0.178,
+            "p50": 0.159,
+            "p95": 0.3,
+            "p99": 0.453,
+            "max": 1.154
+          },
+          "rcodes": {
+            "NOERROR": 1000
+          },
+          "nodata_responses": 0
+        }
+      },
+      "NS_cloudflare.com": {
+        "domain": "cloudflare.com",
+        "qtype": "NS",
+        "cold_ms": 144.264,
+        "cold_rcode": "NOERROR",
+        "cold_answers": 5,
+        "warm": {
+          "sent": 1000,
+          "completed": 1000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 0.0528,
+          "qps": 18934.56,
+          "latency_ms": {
+            "min": 0.096,
+            "avg": 0.193,
+            "p50": 0.153,
+            "p95": 0.403,
+            "p99": 0.659,
+            "max": 2.319
+          },
+          "rcodes": {
+            "NOERROR": 1000
+          },
+          "nodata_responses": 0
+        }
+      },
+      "TXT_google.com": {
+        "domain": "google.com",
+        "qtype": "TXT",
+        "cold_ms": 189.877,
+        "cold_rcode": "NOERROR",
+        "cold_answers": 14,
+        "warm": {
+          "sent": 1000,
+          "completed": 1000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 0.0399,
+          "qps": 25031.92,
+          "latency_ms": {
+            "min": 0.068,
+            "avg": 0.149,
+            "p50": 0.139,
+            "p95": 0.234,
+            "p99": 0.306,
+            "max": 0.489
+          },
+          "rcodes": {
+            "NOERROR": 1000
+          },
+          "nodata_responses": 0
+        }
+      },
+      "CNAME_docs.python.org": {
+        "domain": "docs.python.org",
+        "qtype": "CNAME",
+        "cold_ms": 671.378,
+        "cold_rcode": "NOERROR",
+        "cold_answers": 1,
+        "warm": {
+          "sent": 1000,
+          "completed": 1000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 0.0497,
+          "qps": 20140.35,
+          "latency_ms": {
+            "min": 0.063,
+            "avg": 0.182,
+            "p50": 0.16,
+            "p95": 0.334,
+            "p99": 0.596,
+            "max": 1.313
+          },
+          "rcodes": {
+            "NOERROR": 1000
+          },
+          "nodata_responses": 0
+        }
+      }
+    },
+    "exp5_negative_caching": {
+      "forwarding": {
+        "nxdomain": {
+          "warmup_check": [
+            {
+              "domain": "nxdomain-bench-check-98765.google.com",
+              "qtype": "A",
+              "latency_ms": 68.15047701820731,
+              "rcode": "NXDOMAIN",
+              "answers": 0
+            },
+            {
+              "domain": "nxdomain-bench-check-98765.wikipedia.org",
+              "qtype": "A",
+              "latency_ms": 57.97032397822477,
+              "rcode": "NXDOMAIN",
+              "answers": 0
+            }
+          ],
+          "cached": {
+            "sent": 10000,
+            "completed": 10000,
+            "timeouts": 0,
+            "errors": 0,
+            "elapsed_s": 0.7915,
+            "qps": 12634.62,
+            "latency_ms": {
+              "min": 0.075,
+              "avg": 0.621,
+              "p50": 0.573,
+              "p95": 1.138,
+              "p99": 1.489,
+              "max": 3.149
+            },
+            "rcodes": {
+              "NXDOMAIN": 10000
+            },
+            "nodata_responses": 0
+          },
+          "no_cache": {
+            "sent": 40,
+            "completed": 40,
+            "timeouts": 0,
+            "errors": 0,
+            "elapsed_s": 0.5212,
+            "qps": 76.75,
+            "latency_ms": {
+              "min": 23.001,
+              "avg": 47.32,
+              "p50": 50.051,
+              "p95": 67.626,
+              "p99": 84.859,
+              "max": 84.859
+            },
+            "rcodes": {
+              "NXDOMAIN": 40
+            },
+            "nodata_responses": 0
+          }
+        },
+        "nodata": {
+          "warmup_check": [
+            {
+              "domain": "dns.google",
+              "qtype": "MX",
+              "latency_ms": 51.99356999946758,
+              "rcode": "NOERROR",
+              "answers": 0
+            },
+            {
+              "domain": "google.com",
+              "qtype": "CNAME",
+              "latency_ms": 67.90473699220456,
+              "rcode": "NOERROR",
+              "answers": 0
+            }
+          ],
+          "cached": {
+            "sent": 10000,
+            "completed": 10000,
+            "timeouts": 0,
+            "errors": 0,
+            "elapsed_s": 0.7455,
+            "qps": 13413.91,
+            "latency_ms": {
+              "min": 0.06,
+              "avg": 0.583,
+              "p50": 0.543,
+              "p95": 1.055,
+              "p99": 1.375,
+              "max": 2.099
+            },
+            "rcodes": {
+              "NOERROR": 10000
+            },
+            "nodata_responses": 10000
+          },
+          "no_cache": {
+            "sent": 40,
+            "completed": 40,
+            "timeouts": 0,
+            "errors": 0,
+            "elapsed_s": 0.4814,
+            "qps": 83.1,
+            "latency_ms": {
+              "min": 23.673,
+              "avg": 45.275,
+              "p50": 50.486,
+              "p95": 67.047,
+              "p99": 76.202,
+              "max": 76.202
+            },
+            "rcodes": {
+              "NOERROR": 40
+            },
+            "nodata_responses": 40
+          }
+        }
+      },
+      "recursive": {
+        "nxdomain": {
+          "warmup_check": [
+            {
+              "domain": "nxdomain-bench-check-98765.google.com",
+              "qtype": "A",
+              "latency_ms": 196.3747539848555,
+              "rcode": "NXDOMAIN",
+              "answers": 0
+            },
+            {
+              "domain": "nxdomain-bench-check-98765.wikipedia.org",
+              "qtype": "A",
+              "latency_ms": 296.6256159998011,
+              "rcode": "NXDOMAIN",
+              "answers": 0
+            }
+          ],
+          "cached": {
+            "sent": 10000,
+            "completed": 10000,
+            "timeouts": 0,
+            "errors": 0,
+            "elapsed_s": 0.7714,
+            "qps": 12964.18,
+            "latency_ms": {
+              "min": 0.069,
+              "avg": 0.604,
+              "p50": 0.557,
+              "p95": 1.098,
+              "p99": 1.475,
+              "max": 3.618
+            },
+            "rcodes": {
+              "NXDOMAIN": 10000
+            },
+            "nodata_responses": 0
+          },
+          "no_cache": {
+            "sent": 16,
+            "completed": 16,
+            "timeouts": 0,
+            "errors": 0,
+            "elapsed_s": 0.865,
+            "qps": 18.5,
+            "latency_ms": {
+              "min": 124.467,
+              "avg": 207.014,
+              "p50": 192.622,
+              "p95": 292.142,
+              "p99": 293.708,
+              "max": 293.708
+            },
+            "rcodes": {
+              "NXDOMAIN": 15,
+              "SERVFAIL": 1
+            },
+            "nodata_responses": 0
+          }
+        },
+        "nodata": {
+          "warmup_check": [
+            {
+              "domain": "dns.google",
+              "qtype": "MX",
+              "latency_ms": 179.8342039983254,
+              "rcode": "NOERROR",
+              "answers": 0
+            },
+            {
+              "domain": "google.com",
+              "qtype": "CNAME",
+              "latency_ms": 191.35966000612825,
+              "rcode": "NOERROR",
+              "answers": 0
+            }
+          ],
+          "cached": {
+            "sent": 10000,
+            "completed": 10000,
+            "timeouts": 0,
+            "errors": 0,
+            "elapsed_s": 0.7664,
+            "qps": 13047.56,
+            "latency_ms": {
+              "min": 0.065,
+              "avg": 0.599,
+              "p50": 0.56,
+              "p95": 1.09,
+              "p99": 1.439,
+              "max": 3.13
+            },
+            "rcodes": {
+              "NOERROR": 10000
+            },
+            "nodata_responses": 10000
+          },
+          "no_cache": {
+            "sent": 16,
+            "completed": 16,
+            "timeouts": 0,
+            "errors": 0,
+            "elapsed_s": 0.7572,
+            "qps": 21.13,
+            "latency_ms": {
+              "min": 168.799,
+              "avg": 183.194,
+              "p50": 187.281,
+              "p95": 194.467,
+              "p99": 206.589,
+              "max": 206.589
+            },
+            "rcodes": {
+              "NOERROR": 16
+            },
+            "nodata_responses": 16
+          }
+        }
+      }
+    },
+    "exp6_ipv4_vs_ipv6": {
+      "ipv4": {
+        "python": {
+          "sent": 20000,
+          "completed": 20000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 1.4581,
+          "qps": 13716.1,
+          "latency_ms": {
+            "min": 0.075,
+            "avg": 1.146,
+            "p50": 1.078,
+            "p95": 2.115,
+            "p99": 2.708,
+            "max": 5.426
+          },
+          "rcodes": {
+            "NOERROR": 20000
+          },
+          "nodata_responses": 0
+        },
+        "dnsperf": {
+          "tool": "dnsperf",
+          "family": "inet",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 322945,
+          "completed": 322945,
+          "lost": 0,
+          "qps": 53809.2,
+          "latency_ms": {
+            "min": 0.058,
+            "avg": 1.828,
+            "max": 4.299,
+            "stddev": 0.265
+          },
+          "rcodes": {
+            "NOERROR": 322945
+          },
+          "all_runs_qps": [
+            53809.2,
+            53696.14,
+            53810.98
+          ]
+        }
+      },
+      "ipv6": {
+        "python": {
+          "sent": 20000,
+          "completed": 20000,
+          "timeouts": 0,
+          "errors": 0,
+          "elapsed_s": 1.4818,
+          "qps": 13497.11,
+          "latency_ms": {
+            "min": 0.059,
+            "avg": 1.163,
+            "p50": 1.1,
+            "p95": 2.138,
+            "p99": 2.703,
+            "max": 4.97
+          },
+          "rcodes": {
+            "NOERROR": 20000
+          },
+          "nodata_responses": 0
+        },
+        "dnsperf": {
+          "tool": "dnsperf",
+          "family": "inet6",
+          "duration_s": 6,
+          "clients": 32,
+          "sent": 0,
+          "completed": 0,
+          "lost": 0,
+          "qps": 0.0,
+          "latency_ms": {
+            "min": 0.0,
+            "avg": 0.0,
+            "max": 0.0,
+            "stddev": 0.0
+          },
+          "rcodes": {},
+          "all_runs_qps": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "exp7_cache_stampede": {
+      "cold_burst": {
+        "tool": "dnsperf",
+        "family": "inet",
+        "duration_s": 6,
+        "clients": 32,
+        "sent": 369057,
+        "completed": 369037,
+        "lost": 20,
+        "qps": 61490.47,
+        "latency_ms": {
+          "min": 0.063,
+          "avg": 1.319,
+          "max": 4126.086,
+          "stddev": 17.7
+        },
+        "rcodes": {
+          "NOERROR": 369018,
+          "SERVFAIL": 19
+        }
+      },
+      "warm_burst": {
+        "tool": "dnsperf",
+        "family": "inet",
+        "duration_s": 6,
+        "clients": 32,
+        "sent": 566537,
+        "completed": 566537,
+        "lost": 0,
+        "qps": 94395.65,
+        "latency_ms": {
+          "min": 0.06,
+          "avg": 1.03,
+          "max": 3.873,
+          "stddev": 0.539
+        },
+        "rcodes": {
+          "NOERROR": 566537
+        }
+      }
+    }
+  }
+}
