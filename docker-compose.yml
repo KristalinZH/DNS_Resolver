@@ -1,0 +1,115 @@
+services:
+  dns-resolver-forwarding:
+    build: .
+    container_name: dns_resolver
+    profiles: ["forwarding"]
+    ports:
+      - "${DNS_HOST_PORT:-5353}:${DNS_PORT:-5353}/udp"
+    command:
+      - "--mode"
+      - "forwarding"
+      - "--upstream"
+      - "${DNS_UPSTREAM:-8.8.8.8}"
+      - "--upstream-port"
+      - "${DNS_UPSTREAM_PORT:-53}"
+      - "--listen-address"
+      - "${DNS_LISTEN_ADDR:-::}"
+      - "--listen-port"
+      - "${DNS_PORT:-5353}"
+      - "--threads"
+      - "${DNS_THREADS:-4}"
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv6.conf.default.disable_ipv6=0
+    networks:
+      dns_net:
+        ipv4_address: 172.28.0.10
+        ipv6_address: fd00:dead:beef::10
+
+  dns-resolver-forwarding-nocache:
+    build: .
+    container_name: dns_resolver
+    profiles: ["forwarding-nocache"]
+    ports:
+      - "${DNS_HOST_PORT:-5353}:${DNS_PORT:-5353}/udp"
+    command:
+      - "--mode"
+      - "forwarding"
+      - "--upstream"
+      - "${DNS_UPSTREAM:-8.8.8.8}"
+      - "--upstream-port"
+      - "${DNS_UPSTREAM_PORT:-53}"
+      - "--listen-address"
+      - "${DNS_LISTEN_ADDR:-::}"
+      - "--listen-port"
+      - "${DNS_PORT:-5353}"
+      - "--threads"
+      - "${DNS_THREADS:-4}"
+      - "--no-cache"
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv6.conf.default.disable_ipv6=0
+    networks:
+      dns_net:
+        ipv4_address: 172.28.0.10
+        ipv6_address: fd00:dead:beef::10
+
+  dns-resolver-recursive:
+    build: .
+    container_name: dns_resolver
+    profiles: ["recursive"]
+    ports:
+      - "${DNS_HOST_PORT:-5353}:${DNS_PORT:-5353}/udp"
+    command:
+      - "--mode"
+      - "recursive"
+      - "--root-hints"
+      - "${DNS_ROOT_HINTS:-config/named.root}"
+      - "--listen-address"
+      - "${DNS_LISTEN_ADDR:-::}"
+      - "--listen-port"
+      - "${DNS_PORT:-5353}"
+      - "--threads"
+      - "${DNS_THREADS:-4}"
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv6.conf.default.disable_ipv6=0
+    networks:
+      dns_net:
+        ipv4_address: 172.28.0.10
+        ipv6_address: fd00:dead:beef::10
+
+  dns-resolver-recursive-nocache:
+    build: .
+    container_name: dns_resolver
+    profiles: ["recursive-nocache"]
+    ports:
+      - "${DNS_HOST_PORT:-5353}:${DNS_PORT:-5353}/udp"
+    command:
+      - "--mode"
+      - "recursive"
+      - "--root-hints"
+      - "${DNS_ROOT_HINTS:-config/named.root}"
+      - "--listen-address"
+      - "${DNS_LISTEN_ADDR:-::}"
+      - "--listen-port"
+      - "${DNS_PORT:-5353}"
+      - "--threads"
+      - "${DNS_THREADS:-4}"
+      - "--no-cache"
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv6.conf.default.disable_ipv6=0
+    networks:
+      dns_net:
+        ipv4_address: 172.28.0.10
+        ipv6_address: fd00:dead:beef::10
+
+networks:
+  dns_net:
+    driver: bridge
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+        - subnet: fd00:dead:beef::/64

@@ -1,0 +1,9 @@
+build/
+.git/
+.vscode/
+docs/
+benchmark/
+benchmarks/
+*.png
+*.csv
+*.log
